@@ -35,9 +35,23 @@ jobs:
       - name: Build battle arena
         run: npm run build:arena
         timeout-minutes: 25
+      - name: Diagnose runner and project size
+        run: |
+          echo "=== Runtime ==="
+          node --version
+          npm --version
+          free -h
+          df -h .
+          echo "=== Project directories ==="
+          du -sh src public arena-client node_modules 2>/dev/null || true
+          echo "=== Largest public assets ==="
+          find public -type f -printf '%s %p\\n' 2>/dev/null | sort -nr | head -20
       - name: Build main application
-        run: npx vite build
-        timeout-minutes: 25
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+          DEBUG: vite:*
+        run: npx vite build --debug
+        timeout-minutes: 45
       - name: Add Android platform if missing
         run: |
           if [ ! -d android ]; then
