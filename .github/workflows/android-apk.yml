@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Checkout source and large 3D assets
         uses: actions/checkout@v4
@@ -49,9 +49,8 @@ jobs:
       - name: Build main application
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-          DEBUG: vite:*
-        run: npx vite build --debug
-        timeout-minutes: 45
+        run: npx vite build
+        timeout-minutes: 90
       - name: Add Android platform if missing
         run: |
           if [ ! -d android ]; then
