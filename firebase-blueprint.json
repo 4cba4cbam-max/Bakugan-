@@ -1,0 +1,302 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Public player profile and live 3D world state without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "usernameLower": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "characterId": {
+          "type": "string",
+          "enum": [
+            "dan_kuso",
+            "runo_misaki",
+            "marucho_marukura",
+            "julie_makimoto",
+            "shun_kazami",
+            "alice_gehabich",
+            "desert_knight",
+            "forest_guardian",
+            "star_mage",
+            "mountain_nomad",
+            "treasure_scout"
+          ]
+        },
+        "isGuest": {
+          "type": "boolean"
+        },
+        "level": {
+          "type": "number"
+        },
+        "xp": {
+          "type": "number"
+        },
+        "coins": {
+          "type": "number"
+        },
+        "posX": {
+          "type": "number"
+        },
+        "posZ": {
+          "type": "number"
+        },
+        "worldId": {
+          "type": "string",
+          "enum": [
+            "lobby",
+            "wind",
+            "shadow",
+            "fire",
+            "light",
+            "water",
+            "earth",
+            "classic_horizon"
+          ]
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "usernameLower",
+        "characterId",
+        "isGuest",
+        "level",
+        "xp",
+        "coins",
+        "posX",
+        "posZ",
+        "worldId",
+        "online",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlayerSave": {
+      "title": "PlayerSave",
+      "description": "Owner-only auto-saved quests, collected relics, and unlocked realms.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "completedQuests": {
+          "type": "array"
+        },
+        "activeQuests": {
+          "type": "array"
+        },
+        "collectedItems": {
+          "type": "array"
+        },
+        "discoveredWorlds": {
+          "type": "array"
+        },
+        "questProgress": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "completedQuests",
+        "activeQuests",
+        "collectedItems",
+        "discoveredWorlds",
+        "questProgress",
+        "updatedAt"
+      ]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Pending or resolved friend request between two players.",
+      "type": "object",
+      "properties": {
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUsername": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "fromCharacterId": {
+          "type": "string",
+          "enum": [
+            "dan_kuso",
+            "runo_misaki",
+            "marucho_marukura",
+            "julie_makimoto",
+            "shun_kazami",
+            "alice_gehabich",
+            "desert_knight",
+            "forest_guardian",
+            "star_mage",
+            "mountain_nomad",
+            "treasure_scout"
+          ]
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toUsername": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "fromUid",
+        "fromUsername",
+        "fromCharacterId",
+        "toUid",
+        "toUsername",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Mutual friendship link created when a friend request is accepted.",
+      "type": "object",
+      "properties": {
+        "userA": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userB": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "users": {
+          "type": "array"
+        },
+        "initiatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userA", "userB", "users", "initiatedBy", "createdAt"]
+    },
+    "FriendMessage": {
+      "title": "FriendMessage",
+      "description": "Direct message or interaction emote between two friends.",
+      "type": "object",
+      "properties": {
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUsername": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["chat", "emote", "gift"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["fromUid", "fromUsername", "toUid", "text", "kind", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/players/{playerId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Public player profile and 3D realm coordinates."
+    },
+    "/playerSaves/{playerId}": {
+      "schema": { "$ref": "#/entities/PlayerSave" },
+      "description": "Owner-only auto-saved progress and discovered worlds."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend requests keyed by {fromUid}_{toUid}."
+    },
+    "/friendships/{friendshipId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Mutual friendships keyed by {userA}_{userB}."
+    },
+    "/friendMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/FriendMessage" },
+      "description": "Direct messages and emotes between friends."
+    }
+  }
+}

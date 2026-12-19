@@ -1,0 +1,1660 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  LogOut,
+  MonitorPlay,
+  RefreshCw,
+  ScrollText,
+  Swords,
+  Trophy,
+  Users,
+  X,
+} from 'lucide-react';
+import { ArenaBroadcastModal } from './components/ArenaBroadcastModal';
+import { CenterGameModal } from './components/CenterGameModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { FriendsDrawer } from './components/FriendsDrawer';
+import { LoginScreen } from './components/LoginScreen';
+import { NpcDialogueBubble } from './components/NpcDialogueBubble';
+import { ProfileDrawer } from './components/ProfileDrawer';
+import { QuestsDrawer } from './components/QuestsDrawer';
+import { World3DViewport } from './components/World3DViewport';
+import { OpeningScreen } from './components/OpeningScreen';
+import { CHARACTER_MAP, normalizeCharacterId } from './game/characters';
+import { QUEST_MAP, REALMS } from './game/worlds/worldRegistry';
+import { getArenaOrigin, getBakuganForCharacter } from './services/arenaBridge';
+import {
+  autoSaveProgress,
+  fetchServerFriendsState,
+  linkGuestToGoogle,
+  LoadedSession,
+  loginAsGuest,
+  loginWithGoogle,
+  logoutSession,
+  PersistenceMode,
+  removeFriendAction,
+  respondFriendRequestAction,
+  searchPlayersByUsername,
+  sendFriendMessageAction,
+  sendFriendRequestAction,
+  subscribeFirestoreSocial,
+} from './services/gamePersistence';
+import {
+  ArenaActiveSession,
+  ArenaBattleResult,
+  ArenaScreensStatePayload,
+  BattleEncounterPlayer,
+  BattleEncounterState,
+  BattleScreenDef,
+  CharacterId,
+  FriendMessageRecord,
+  FriendRecord,
+  FriendRequestRecord,
+  GameInvitePayload,
+  NpcDef,
+  PlayerProfile,
+  PlayerSave,
+  PortalDef,
+  RemotePlayer,
+  WorldCollectibleDef,
+  WorldId,
+} from './types/game';
+import { soundEngine } from './utils/sound';
+
+function computeLevelFromXp(xp: number): number {
+  return Math.max(1, Math.floor(Math.sqrt(xp / 100)) + 1);
+}
+
+export default function App() {
+  const [openingVisible, setOpeningVisible] = useState(true);
+  const finishOpening = useCallback(() => setOpeningVisible(false), []);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [mode, setMode] = useState<PersistenceMode>('server_guest');
+  const [anonymousHint, setAnonymousHint] = useState(false);
+
+  const [profile, setProfile] = useState<PlayerProfile | null>(null);
+  const [save, setSave] = useState<PlayerSave | null>(null);
+  const [spawnPos, setSpawnPos] = useState<{ x: number; z: number; seq: number }>({
+    x: 1.5,
+    z: 10.6,
+    seq: 0,
+  });
+
+  const [remotePlayers, setRemotePlayers] = useState<RemotePlayer[]>([]);
+  const [nearNpc, setNearNpc] = useState<NpcDef | null>(null);
+  const [trackedQuestId, setTrackedQuestId] = useState<string | null>('q_lobby_master');
+
+  const [questsOpen, setQuestsOpen] = useState(false);
+  const [friendsOpen, setFriendsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+
+  const [friends, setFriends] = useState<FriendRecord[]>([]);
+  const [incomingRequests, setIncomingRequests] = useState<FriendRequestRecord[]>([]);
+  const [messages, setMessages] = useState<FriendMessageRecord[]>([]);
+
+  const [toast, setToast] = useState<string | null>(null);
+  const [portalBanner, setPortalBanner] = useState<{
+    title: string;
+    subtitle: string;
+  } | null>(null);
+  const [localEmote, setLocalEmote] = useState<{ text: string; expiresAt: number } | null>(null);
+  const [nearCenter, setNearCenter] = useState(false);
+  const [centerDismissed, setCenterDismissed] = useState(false);
+  const [pendingInviteTo, setPendingInviteTo] = useState<{
+    inviteId: string;
+    toUid: string;
+    toUsername: string;
+  } | null>(null);
+  const [incomingInvite, setIncomingInvite] = useState<GameInvitePayload | null>(null);
+  const [battleEncounter, setBattleEncounter] = useState<BattleEncounterState | null>(null);
+  const [arenaError, setArenaError] = useState<string | null>(null);
+  const [fightBusy, setFightBusy] = useState(false);
+  const [activeArenaSession, setActiveArenaSession] = useState<ArenaActiveSession | null>(null);
+  const [arenaOpponentNotice, setArenaOpponentNotice] = useState<string | null>(null);
+  const [checkingArenaResult, setCheckingArenaResult] = useState(false);
+  const [arenaResultModal, setArenaResultModal] = useState<{
+    matchId: string;
+    battleRoomId: string;
+    result: ArenaBattleResult;
+    players: BattleEncounterPlayer[];
+  } | null>(null);
+  const [arenaScreensState, setArenaScreensState] = useState<ArenaScreensStatePayload>({
+    activeMatches: [],
+    recentMatches: [],
+    onlineCount: 1,
+  });
+  const [nearBattleScreen, setNearBattleScreen] = useState<BattleScreenDef | null>(null);
+  const [broadcastModalScreen, setBroadcastModalScreen] = useState<BattleScreenDef | null>(null);
+  const [broadcastModalOpen, setBroadcastModalOpen] = useState(false);
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const fightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dirtyRef = useRef(false);
+  const profileRef = useRef<PlayerProfile | null>(null);
+  const saveRef = useRef<PlayerSave | null>(null);
+  const modeRef = useRef<PersistenceMode>(mode);
+  const pendingInviteRef = useRef<{ inviteId: string; toUid: string; toUsername: string } | null>(
+    null
+  );
+  profileRef.current = profile;
+  saveRef.current = save;
+  modeRef.current = mode;
+  pendingInviteRef.current = pendingInviteTo;
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3200);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  useEffect(() => {
+    if (!portalBanner) return;
+    const t = setTimeout(() => setPortalBanner(null), 2600);
+    return () => clearTimeout(t);
+  }, [portalBanner]);
+
+  const applySession = useCallback((session: LoadedSession) => {
+    const validWorldId: WorldId = REALMS[session.profile.worldId] ? session.profile.worldId : 'lobby';
+    const normalizedProfile: PlayerProfile =
+      validWorldId === session.profile.worldId
+        ? { ...session.profile, characterId: 'dan_kuso' }
+        : {
+            ...session.profile,
+            characterId: 'dan_kuso',
+            worldId: 'lobby',
+            posX: REALMS.lobby.spawnX,
+            posZ: REALMS.lobby.spawnZ,
+          };
+    setMode(session.mode);
+    setProfile(normalizedProfile);
+    setSave(session.save);
+    setAnonymousHint(Boolean(session.anonymousDisabledHint));
+    setSpawnPos((prev) => ({
+      x: normalizedProfile.posX,
+      z: normalizedProfile.posZ,
+      seq: prev.seq + 1,
+    }));
+    const realm = REALMS[normalizedProfile.worldId];
+    if (realm) {
+      setPortalBanner({ title: realm.nameAr, subtitle: realm.subtitleAr });
+    }
+    setLastSavedAt(
+      new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+    );
+  }, []);
+
+  const handleGoogleLogin = async (username: string, characterId: CharacterId) => {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const session = await loginWithGoogle(username, characterId);
+      applySession(session);
+    } catch (err) {
+      setAuthError(
+        err instanceof Error
+          ? `تعذر تسجيل الدخول عبر كوكل: ${err.message}`
+          : 'تعذر تسجيل الدخول عبر كوكل'
+      );
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleGuestLogin = async (username: string, characterId: CharacterId) => {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const session = await loginAsGuest(username, characterId);
+      applySession(session);
+    } catch (err) {
+      setAuthError(
+        err instanceof Error ? err.message : 'تعذر الدخول كضيف، يرجى المحاولة مرة أخرى'
+      );
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  // Trigger immediate save
+  const commitSaveNow = useCallback(
+    async (nextProfile: PlayerProfile, nextSave: PlayerSave) => {
+      dirtyRef.current = false;
+      await autoSaveProgress(modeRef.current, nextProfile, nextSave);
+      setLastSavedAt(
+        new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+      );
+    },
+    []
+  );
+
+  // Periodic Auto-Save every 4 seconds if dirty
+  useEffect(() => {
+    if (!profile || !save) return;
+    const interval = setInterval(() => {
+      if (dirtyRef.current && profileRef.current && saveRef.current) {
+        void commitSaveNow(profileRef.current, saveRef.current);
+      }
+    }, 4000);
+    return () => clearInterval(interval);
+  }, [profile?.uid, commitSaveNow]);
+
+  // Refresh social state from Express API
+  const refreshServerSocial = useCallback(async (uid: string) => {
+    try {
+      const data = await fetchServerFriendsState(uid);
+      setFriends((prev) => {
+        const byUid = new Map(prev.map((f) => [f.uid, f]));
+        data.friends.forEach((f) => byUid.set(f.uid, f));
+        return Array.from(byUid.values());
+      });
+      setIncomingRequests(data.incomingRequests);
+      setMessages((prev) => {
+        const byId = new Map(prev.map((m) => [m.id, m]));
+        data.messages.forEach((m) => byId.set(m.id, m));
+        return Array.from(byId.values()).sort((a, b) => a.createdAtMs - b.createdAtMs);
+      });
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Refresh giant battle screens broadcast state from server REST endpoint
+  const refreshArenaScreens = useCallback(async () => {
+    try {
+      const res = await fetch('/api/arena/screens');
+      if (!res.ok) return;
+      const data = (await res.json()) as Partial<ArenaScreensStatePayload>;
+      setArenaScreensState({
+        activeMatches: Array.isArray(data.activeMatches) ? data.activeMatches : [],
+        recentMatches: Array.isArray(data.recentMatches) ? data.recentMatches : [],
+        onlineCount: typeof data.onlineCount === 'number' ? data.onlineCount : 1,
+      });
+    } catch {
+      // ignore transient network errors
+    }
+  }, []);
+
+  // Connect WebSocket for live 3D multiplayer + friend notifications (with auto-reconnect & keepalive)
+  useEffect(() => {
+    if (!profile) return;
+
+    let disposed = false;
+    let replacedByOtherDevice = false;
+    let reconnectAttempt = 0;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let pingTimer: ReturnType<typeof setInterval> | null = null;
+    let activeWs: WebSocket | null = null;
+
+    const connectWs = () => {
+      if (disposed || replacedByOtherDevice) return;
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      activeWs = ws;
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        reconnectAttempt = 0;
+        const current = profileRef.current;
+        if (!current) return;
+        ws.send(
+          JSON.stringify({
+            type: 'player:join',
+            uid: current.uid,
+            username: current.username,
+            characterId: current.characterId,
+            selectedBakuganId: getBakuganForCharacter(current.characterId).bakuganId,
+            isGuest: current.isGuest,
+            worldId: current.worldId,
+            x: current.posX,
+            z: current.posZ,
+            facing: Math.PI,
+            level: current.level,
+          })
+        );
+
+        if (pingTimer) clearInterval(pingTimer);
+        pingTimer = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'ping' }));
+          }
+        }, 20000);
+      };
+
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data as string) as {
+            type: string;
+            players?: RemotePlayer[] | BattleEncounterPlayer[];
+            player?: RemotePlayer;
+            uid?: string;
+            x?: number;
+            z?: number;
+            worldId?: WorldId;
+            facing?: number;
+            moving?: boolean;
+            level?: number;
+            characterId?: CharacterId;
+            emote?: string;
+            fromUid?: string;
+            fromUsername?: string;
+            fromCharacterId?: CharacterId;
+            event?: string;
+            message?: FriendMessageRecord;
+            inviteId?: string;
+            accepted?: boolean;
+            targetWorldId?: WorldId;
+            itemId?: string;
+            active?: boolean;
+            pairKey?: string;
+            opponent?: BattleEncounterPlayer;
+            selfApproved?: boolean;
+            opponentApproved?: boolean;
+            status?: 'available' | 'waiting_opponent' | 'opponent_approved' | 'starting';
+            errorAr?: string;
+            messageAr?: string;
+            session?: ArenaActiveSession;
+            matchId?: string;
+            battleRoomId?: string;
+            result?: ArenaBattleResult;
+            username?: string;
+            activeMatches?: ArenaScreensStatePayload['activeMatches'];
+            recentMatches?: ArenaScreensStatePayload['recentMatches'];
+            onlineCount?: number;
+          };
+
+          if (msg.type === 'pong') {
+            return;
+          }
+          if (msg.type === 'arena:screens_state') {
+            setArenaScreensState({
+              activeMatches: Array.isArray(msg.activeMatches) ? msg.activeMatches : [],
+              recentMatches: Array.isArray(msg.recentMatches) ? msg.recentMatches : [],
+              onlineCount: typeof msg.onlineCount === 'number' ? msg.onlineCount : 1,
+            });
+            return;
+          }
+          if (msg.type === 'session:duplicate_uid') {
+            replacedByOtherDevice = true;
+            if (msg.messageAr) {
+              showToast(msg.messageAr);
+            }
+            return;
+          }
+          if (msg.type === 'session:replaced_previous') {
+            if (msg.messageAr) {
+              showToast(msg.messageAr);
+            }
+            return;
+          }
+
+        if (msg.type === 'world:state' && msg.players) {
+          setRemotePlayers(
+            (msg.players as RemotePlayer[]).map((p) => ({
+              ...p,
+              targetX: p.x,
+              targetZ: p.z,
+            }))
+          );
+        } else if (msg.type === 'player:joined' && msg.player) {
+          const joined = msg.player;
+          setRemotePlayers((prev) => [
+            ...prev.filter((p) => p.uid !== joined.uid),
+            { ...joined, targetX: joined.x, targetZ: joined.z },
+          ]);
+        } else if (msg.type === 'player:moved' && msg.uid) {
+          setRemotePlayers((prev) =>
+            prev.map((p) =>
+              p.uid === msg.uid
+                ? {
+                    ...p,
+                    x: msg.x ?? p.x,
+                    z: msg.z ?? p.z,
+                    worldId: msg.worldId ?? p.worldId,
+                    facing: msg.facing ?? p.facing,
+                    moving: Boolean(msg.moving),
+                    level: msg.level ?? p.level,
+                    characterId: msg.characterId ?? p.characterId,
+                  }
+                : p
+            )
+          );
+        } else if (msg.type === 'player:left' && msg.uid) {
+          setRemotePlayers((prev) => prev.filter((p) => p.uid !== msg.uid));
+        } else if (msg.type === 'player:emote' && msg.uid && msg.emote) {
+          if (msg.uid === profile.uid) {
+            setLocalEmote({ text: msg.emote, expiresAt: Date.now() + 3000 });
+          } else {
+            setRemotePlayers((prev) =>
+              prev.map((p) =>
+                p.uid === msg.uid ? { ...p, emote: msg.emote, emoteAt: Date.now() } : p
+              )
+            );
+          }
+        } else if (msg.type === 'friend:notify') {
+          soundEngine.playNotify();
+          showToast(
+            msg.event === 'accepted'
+              ? `قبل ${msg.fromUsername || 'لاعب'} طلب صداقتك!`
+              : `لديك طلب صداقة جديد من ${msg.fromUsername || 'لاعب'}`
+          );
+          void refreshServerSocial(profile.uid);
+        } else if (msg.type === 'friend:message' && msg.message) {
+          soundEngine.playNotify();
+          setMessages((prev) => [...prev, msg.message!]);
+          if (msg.message.kind === 'gift') {
+            setProfile((prev) => {
+              if (!prev) return prev;
+              const updated = { ...prev, coins: prev.coins + 20 };
+              dirtyRef.current = true;
+              return updated;
+            });
+            showToast(`استلمت 20 عملة هدية من ${msg.message.fromUsername}!`);
+          } else {
+            showToast(`رسالة من ${msg.message.fromUsername}: ${msg.message.text}`);
+          }
+        } else if (msg.type === 'game:invite' && msg.inviteId && msg.fromUid) {
+          soundEngine.playNotify();
+          setIncomingInvite({
+            inviteId: msg.inviteId,
+            fromUid: msg.fromUid,
+            fromUsername: msg.fromUsername || 'صديق',
+            fromCharacterId: 'dan_kuso',
+            targetWorldId: 'lobby',
+          });
+        } else if (msg.type === 'game:invite:response' && msg.inviteId) {
+          const pending = pendingInviteRef.current;
+          if (pending && pending.inviteId === msg.inviteId) {
+            setPendingInviteTo(null);
+            if (msg.accepted && msg.fromUid) {
+              setCenterDismissed(true);
+              showToast(`قبل ${msg.fromUsername || pending.toUsername} اللعب الزوجي! جاري فتح الساحة...`);
+            } else {
+              showToast(`اعتذر ${msg.fromUsername || pending.toUsername} عن اللعب الزوجي حالياً`);
+            }
+          }
+        } else if (msg.type === 'battle:encounter') {
+          if (msg.active && msg.pairKey && msg.opponent) {
+            const selfApp = Boolean(msg.selfApproved);
+            const oppApp = Boolean(msg.opponentApproved);
+            const derivedStatus = selfApp
+              ? 'waiting_opponent'
+              : oppApp
+                ? 'opponent_approved'
+                : 'available';
+            setBattleEncounter({
+              pairKey: msg.pairKey,
+              opponent: msg.opponent,
+              status: derivedStatus,
+              selfApproved: selfApp,
+              opponentApproved: oppApp,
+            });
+            setFightBusy(false);
+          } else {
+            if (fightTimeoutRef.current) {
+              clearTimeout(fightTimeoutRef.current);
+              fightTimeoutRef.current = null;
+            }
+            setBattleEncounter(null);
+            setArenaError(null);
+            setFightBusy(false);
+          }
+        } else if (msg.type === 'battle:fight_status' && msg.pairKey) {
+          if (fightTimeoutRef.current) {
+            clearTimeout(fightTimeoutRef.current);
+            fightTimeoutRef.current = null;
+          }
+          const selfApp = Boolean(msg.selfApproved);
+          const oppApp = Boolean(msg.opponentApproved);
+          const nextStatus =
+            msg.status ||
+            (selfApp && oppApp
+              ? 'starting'
+              : selfApp
+                ? 'waiting_opponent'
+                : oppApp
+                  ? 'opponent_approved'
+                  : 'available');
+          setFightBusy(nextStatus === 'starting');
+          setArenaError(null);
+          setBattleEncounter((prev) =>
+            prev && prev.pairKey === msg.pairKey
+              ? {
+                  ...prev,
+                  status: nextStatus,
+                  selfApproved: selfApp,
+                  opponentApproved: oppApp,
+                }
+              : prev
+          );
+        } else if (msg.type === 'battle:fight_error') {
+          if (fightTimeoutRef.current) {
+            clearTimeout(fightTimeoutRef.current);
+            fightTimeoutRef.current = null;
+          }
+          setFightBusy(false);
+          setBattleEncounter((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  status: 'available',
+                  selfApproved: false,
+                  opponentApproved: false,
+                }
+              : prev
+          );
+          setArenaError(
+            msg.errorAr || 'تعذر بدء جلسة ساحة القتال. بقي اللاعبان في اللوبي.'
+          );
+        } else if (msg.type === 'battle:arena_session_ready' && msg.session) {
+          if (fightTimeoutRef.current) {
+            clearTimeout(fightTimeoutRef.current);
+            fightTimeoutRef.current = null;
+          }
+          setFightBusy(false);
+          setCheckingArenaResult(false);
+          setArenaError(null);
+          setArenaOpponentNotice(null);
+          setArenaResultModal(null);
+          setBattleEncounter(null);
+          setActiveArenaSession(msg.session);
+        } else if (msg.type === 'battle:arena_result' && msg.result) {
+          if (fightTimeoutRef.current) {
+            clearTimeout(fightTimeoutRef.current);
+            fightTimeoutRef.current = null;
+          }
+          setFightBusy(false);
+          setCheckingArenaResult(false);
+          setActiveArenaSession(null);
+          setArenaOpponentNotice(null);
+          setArenaError(null);
+          soundEngine.playQuestComplete();
+          setArenaResultModal({
+            matchId: msg.matchId || msg.result.matchId,
+            battleRoomId: msg.battleRoomId || msg.result.battleRoomId,
+            result: msg.result,
+            players: Array.isArray(msg.players)
+              ? (msg.players as BattleEncounterPlayer[])
+              : [],
+          });
+        } else if (msg.type === 'battle:arena_expired') {
+          if (fightTimeoutRef.current) {
+            clearTimeout(fightTimeoutRef.current);
+            fightTimeoutRef.current = null;
+          }
+          setFightBusy(false);
+          setCheckingArenaResult(false);
+          setActiveArenaSession(null);
+          setArenaOpponentNotice(null);
+          const expiredMsg =
+            msg.errorAr || 'انتهت مدة جلسة ساحة القتال. تمت إعادتكم إلى اللوبي.';
+          setArenaError(expiredMsg);
+          showToast(expiredMsg);
+        } else if (msg.type === 'battle:opponent_disconnected') {
+          const disconnectMsg = msg.username
+            ? `غادر الخصم ${msg.username} جلسة ساحة القتال. يمكنك تحديث النتيجة أو العودة للوبي.`
+            : 'غادر الخصم جلسة ساحة القتال. يمكنك تحديث النتيجة أو العودة للوبي.';
+          setArenaOpponentNotice(disconnectMsg);
+          showToast(disconnectMsg);
+        }
+      } catch {
+        // ignore malformed WS frames
+      }
+    };
+
+      ws.onclose = (ev) => {
+        if (pingTimer) {
+          clearInterval(pingTimer);
+          pingTimer = null;
+        }
+        if (fightTimeoutRef.current) {
+          clearTimeout(fightTimeoutRef.current);
+          fightTimeoutRef.current = null;
+        }
+        setBattleEncounter(null);
+        setArenaError(null);
+        setFightBusy(false);
+        setCheckingArenaResult(false);
+
+        if (ev.code === 4001) {
+          replacedByOtherDevice = true;
+        }
+        if (!disposed && !replacedByOtherDevice && wsRef.current === ws) {
+          const delay = Math.min(6000, Math.round(1200 * Math.pow(1.5, reconnectAttempt)));
+          reconnectAttempt += 1;
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            connectWs();
+          }, delay);
+        }
+      };
+    };
+
+    connectWs();
+
+    return () => {
+      disposed = true;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (pingTimer) {
+        clearInterval(pingTimer);
+        pingTimer = null;
+      }
+      if (fightTimeoutRef.current) {
+        clearTimeout(fightTimeoutRef.current);
+        fightTimeoutRef.current = null;
+      }
+      if (activeWs) {
+        activeWs.close();
+      }
+      wsRef.current = null;
+      setBattleEncounter(null);
+      setArenaError(null);
+      setFightBusy(false);
+      setCheckingArenaResult(false);
+      setActiveArenaSession(null);
+    };
+  }, [profile?.uid, refreshServerSocial, showToast]);
+
+  // Listen for Arena iframe completion postMessage and verify via server
+  useEffect(() => {
+    if (!activeArenaSession) return;
+    const expectedOrigin = getArenaOrigin(activeArenaSession.joinUrl);
+
+    const onWindowMessage = (event: MessageEvent) => {
+      if (expectedOrigin && event.origin !== expectedOrigin) return;
+      const payload = event.data as { type?: string } | null;
+      if (!payload || typeof payload !== 'object') return;
+      if (payload.type === 'BAKUGAN_BATTLE_RESULT') {
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+          setCheckingArenaResult(true);
+          wsRef.current.send(
+            JSON.stringify({
+              type: 'battle:check_result',
+              battleRoomId: activeArenaSession.battleRoomId,
+            })
+          );
+        }
+      }
+    };
+
+    window.addEventListener('message', onWindowMessage);
+    return () => window.removeEventListener('message', onWindowMessage);
+  }, [activeArenaSession]);
+
+  // Subscribe to social state (Firestore + periodic server poll)
+  useEffect(() => {
+    if (!profile) return;
+    void refreshServerSocial(profile.uid);
+    const poll = setInterval(() => void refreshServerSocial(profile.uid), 12000);
+
+    let unsubFirestore = () => {};
+    if (mode === 'firebase') {
+      unsubFirestore = subscribeFirestoreSocial(profile.uid, (update) => {
+        if (update.incomingRequests) setIncomingRequests(update.incomingRequests);
+        if (update.friends) setFriends(update.friends);
+        if (update.messages) {
+          setMessages((prev) => {
+            const byId = new Map(prev.map((m) => [m.id, m]));
+            update.messages!.forEach((m) => byId.set(m.id, m));
+            return Array.from(byId.values()).sort((a, b) => a.createdAtMs - b.createdAtMs);
+          });
+        }
+      });
+    }
+
+    return () => {
+      clearInterval(poll);
+      unsubFirestore();
+    };
+  }, [profile?.uid, mode, refreshServerSocial]);
+
+  const travelToWorld = useCallback(
+    (
+      targetWorldId: WorldId,
+      targetX?: number,
+      targetZ?: number
+    ) => {
+      const p = profileRef.current;
+      const s = saveRef.current;
+      if (!p || !s) return;
+
+      const realm = REALMS[targetWorldId];
+      if (!realm) return;
+
+      const nextX = typeof targetX === 'number' ? targetX : realm.spawnX;
+      const nextZ = typeof targetZ === 'number' ? targetZ : realm.spawnZ;
+
+      soundEngine.playPortal();
+      setNearNpc(null);
+      setNearCenter(false);
+      setCenterDismissed(false);
+      setNearBattleScreen(null);
+
+      const discovered = s.discoveredWorlds.includes(targetWorldId)
+        ? s.discoveredWorlds
+        : [...s.discoveredWorlds, targetWorldId];
+      let nextProfile: PlayerProfile = {
+        ...p,
+        characterId: 'dan_kuso',
+        worldId: targetWorldId,
+        posX: nextX,
+        posZ: nextZ,
+      };
+      let nextSave: PlayerSave = {
+        ...s,
+        discoveredWorlds: discovered,
+      };
+
+      const lobbyMasterQuest = QUEST_MAP['q_lobby_master'];
+      if (
+        lobbyMasterQuest &&
+        !s.completedQuests.includes('q_lobby_master') &&
+        discovered.length >= lobbyMasterQuest.targetCount
+      ) {
+        const charDef = CHARACTER_MAP.dan_kuso;
+        const qXp = Math.round(lobbyMasterQuest.rewardXp * charDef.xpMultiplier);
+        const qCoins = Math.round(lobbyMasterQuest.rewardCoins * charDef.coinMultiplier);
+        const totalXp = nextProfile.xp + qXp;
+        nextProfile = {
+          ...nextProfile,
+          xp: totalXp,
+          level: computeLevelFromXp(totalXp),
+          coins: nextProfile.coins + qCoins,
+        };
+        nextSave = {
+          ...nextSave,
+          completedQuests: [...nextSave.completedQuests, 'q_lobby_master'],
+          activeQuests: nextSave.activeQuests.filter((id) => id !== 'q_lobby_master'),
+        };
+        soundEngine.playQuestComplete();
+        showToast(`أتممت "${lobbyMasterQuest.titleAr}"! +${qXp} خبرة · +${qCoins} عملة`);
+      }
+
+      setProfile(nextProfile);
+      setSave(nextSave);
+      setSpawnPos((prev) => ({ x: nextX, z: nextZ, seq: prev.seq + 1 }));
+      setPortalBanner({ title: realm.nameAr, subtitle: realm.subtitleAr });
+
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(
+          JSON.stringify({
+            type: 'player:move',
+            worldId: targetWorldId,
+            x: nextX,
+            z: nextZ,
+            facing: Math.PI,
+            moving: false,
+          })
+        );
+      }
+
+      void commitSaveNow(nextProfile, nextSave);
+    },
+    [commitSaveNow, showToast]
+  );
+
+  const handleStartSoloLinkedGame = useCallback(async () => {
+    const p = profileRef.current;
+    if (!p) return;
+    setCenterDismissed(true);
+    setPendingInviteTo(null);
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'center:solo_request' }));
+      return;
+    }
+    try {
+      const resp = await fetch(
+        `/api/arena/solo-url?uid=${encodeURIComponent(p.uid)}&username=${encodeURIComponent(p.username)}`
+      );
+      if (resp.ok) {
+        const data = (await resp.json()) as { battleRoomId: string; joinUrl: string };
+        const pMeta: BattleEncounterPlayer = {
+          uid: p.uid,
+          username: p.username,
+          characterId: 'dan_kuso',
+          selectedBakuganId: 'dragonoid',
+          arenaBakuganId: 'drago-ignis',
+          bakuganName: 'دراجونويد (Drago Ignis)',
+          bakuganAttribute: 'Pyrus',
+          level: p.level,
+        };
+        const botMeta: BattleEncounterPlayer = {
+          uid: 'arena_ai_bot',
+          username: 'منافس الساحة (AI)',
+          characterId: 'dan_kuso',
+          selectedBakuganId: 'dragonoid',
+          arenaBakuganId: 'shadow-reaper',
+          bakuganName: 'هايدرانويد',
+          bakuganAttribute: 'Darkus',
+          level: p.level,
+        };
+        setActiveArenaSession({
+          matchId: `solo_${Date.now()}`,
+          battleRoomId: data.battleRoomId,
+          pairKey: `solo__${p.uid}`,
+          joinUrl: data.joinUrl,
+          selfSeat: 'player1',
+          players: [pMeta, botMeta],
+        });
+      }
+    } catch {
+      showToast('تعذر الاتصال بساحة القتال حالياً');
+    }
+  }, [showToast]);
+
+  const handleInviteFriendToLinkedGame = useCallback(
+    (candidate: { uid: string; username: string }) => {
+      if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+        showToast('الاتصال بالخادم غير جاهز حالياً');
+        return;
+      }
+      const inviteId = `inv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      setPendingInviteTo({
+        inviteId,
+        toUid: candidate.uid,
+        toUsername: candidate.username,
+      });
+      wsRef.current.send(
+        JSON.stringify({
+          type: 'game:invite',
+          inviteId,
+          toUid: candidate.uid,
+          targetWorldId: 'lobby',
+        })
+      );
+      showToast(`تم إرسال دعوة اللعب الزوجي إلى ${candidate.username}`);
+    },
+    [showToast]
+  );
+
+  const handleRespondIncomingInvite = useCallback(
+    (accepted: boolean) => {
+      const inv = incomingInvite;
+      if (!inv) return;
+      setIncomingInvite(null);
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(
+          JSON.stringify({
+            type: 'game:invite:response',
+            inviteId: inv.inviteId,
+            toUid: inv.fromUid,
+            accepted,
+            targetWorldId: 'lobby',
+          })
+        );
+      }
+      if (accepted) {
+        showToast(`جاري فتح ساحة القتال للعب الزوجي مع ${inv.fromUsername}...`);
+      }
+    },
+    [incomingInvite, showToast]
+  );
+
+  const handleEnterPortal = useCallback(
+    (portal: PortalDef) => {
+      travelToWorld(portal.targetWorldId, portal.spawnX, portal.spawnZ);
+    },
+    [travelToWorld]
+  );
+
+  const handleCollectItem = useCallback(
+    (item: WorldCollectibleDef) => {
+      const p = profileRef.current;
+      const s = saveRef.current;
+      if (!p || !s) return;
+      if (s.collectedItems.includes(item.id)) return;
+
+      soundEngine.playCollect();
+      const charDef = CHARACTER_MAP.dan_kuso;
+      const gainXp = Math.round(25 * charDef.xpMultiplier);
+      const gainCoins = Math.round(18 * charDef.coinMultiplier);
+      showToast(`التقطت ${item.labelAr} (+${gainXp} XP · +${gainCoins} عملة)`);
+
+      const nextXp = p.xp + gainXp;
+      let nextProfile: PlayerProfile = {
+        ...p,
+        xp: nextXp,
+        level: computeLevelFromXp(nextXp),
+        coins: p.coins + gainCoins,
+      };
+
+      const alreadySavedItem = s.collectedItems.includes(item.id);
+      const nextProgress = { ...s.questProgress };
+      if (!alreadySavedItem) {
+        nextProgress[item.questId] = (nextProgress[item.questId] || 0) + 1;
+      }
+      const nextActive = s.activeQuests.includes(item.questId)
+        ? s.activeQuests
+        : [...s.activeQuests, item.questId];
+
+      let nextSave: PlayerSave = {
+        ...s,
+        collectedItems: alreadySavedItem ? s.collectedItems : [...s.collectedItems, item.id],
+        questProgress: nextProgress,
+        activeQuests: nextActive,
+      };
+
+      const quest = QUEST_MAP[item.questId];
+      const questJustCompleted =
+        Boolean(quest) &&
+        !nextSave.completedQuests.includes(item.questId) &&
+        (nextProgress[item.questId] || 0) >= (quest?.targetCount || 999);
+
+      if (questJustCompleted && quest) {
+        soundEngine.playQuestComplete();
+        const qXp = Math.round(quest.rewardXp * charDef.xpMultiplier);
+        const qCoins = Math.round(quest.rewardCoins * charDef.coinMultiplier);
+        const totalXp = nextProfile.xp + qXp;
+        nextProfile = {
+          ...nextProfile,
+          xp: totalXp,
+          level: computeLevelFromXp(totalXp),
+          coins: nextProfile.coins + qCoins,
+        };
+        nextSave = {
+          ...nextSave,
+          completedQuests: [...nextSave.completedQuests, item.questId],
+          activeQuests: nextSave.activeQuests.filter((id) => id !== item.questId),
+        };
+        setTrackedQuestId((prev) => (prev === item.questId ? null : prev));
+        showToast(`أتممت "${quest.titleAr}"! +${qXp} خبرة · +${qCoins} عملة`);
+        void commitSaveNow(nextProfile, nextSave);
+      } else {
+        dirtyRef.current = true;
+      }
+
+      setProfile(nextProfile);
+      setSave(nextSave);
+    },
+    [commitSaveNow, showToast]
+  );
+
+  const handleAcceptQuest = useCallback(
+    (questId: string) => {
+      const s = saveRef.current;
+      if (!s || s.activeQuests.includes(questId) || s.completedQuests.includes(questId)) return;
+      const nextSave: PlayerSave = {
+        ...s,
+        activeQuests: [...s.activeQuests, questId],
+      };
+      setSave(nextSave);
+      setTrackedQuestId(questId);
+      dirtyRef.current = true;
+      showToast(`تم تفعيل مهمة: ${QUEST_MAP[questId]?.titleAr || ''}`);
+    },
+    [showToast]
+  );
+
+  const handleCompleteQuest = useCallback(
+    (questId: string) => {
+      const p = profileRef.current;
+      const s = saveRef.current;
+      const q = QUEST_MAP[questId];
+      if (!p || !s || !q || s.completedQuests.includes(questId)) return;
+
+      soundEngine.playQuestComplete();
+      const charDef = CHARACTER_MAP[normalizeCharacterId(p.characterId)];
+      const gainXp = Math.round(q.rewardXp * charDef.xpMultiplier);
+      const gainCoins = Math.round(q.rewardCoins * charDef.coinMultiplier);
+      const nextXp = p.xp + gainXp;
+
+      const nextProfile: PlayerProfile = {
+        ...p,
+        xp: nextXp,
+        level: computeLevelFromXp(nextXp),
+        coins: p.coins + gainCoins,
+      };
+      const nextSave: PlayerSave = {
+        ...s,
+        completedQuests: [...s.completedQuests, questId],
+        activeQuests: s.activeQuests.filter((id) => id !== questId),
+      };
+
+      setProfile(nextProfile);
+      setSave(nextSave);
+      if (trackedQuestId === questId) setTrackedQuestId(null);
+      showToast(`أتممت "${q.titleAr}"! +${gainXp} خبرة · +${gainCoins} عملة`);
+      void commitSaveNow(nextProfile, nextSave);
+    },
+    [commitSaveNow, showToast, trackedQuestId]
+  );
+
+  const handleMoveBroadcast = useCallback(
+    (x: number, z: number, facing: number, moving: boolean) => {
+      const p = profileRef.current;
+      if (!p || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+      wsRef.current.send(
+        JSON.stringify({
+          type: 'player:move',
+          worldId: p.worldId,
+          x,
+          z,
+          facing,
+          moving,
+          level: p.level,
+          characterId: p.characterId,
+          selectedBakuganId: getBakuganForCharacter(p.characterId).bakuganId,
+        })
+      );
+    },
+    []
+  );
+
+  const handleTriggerFight = useCallback(() => {
+    if (
+      !battleEncounter ||
+      fightBusy ||
+      battleEncounter.selfApproved ||
+      activeArenaSession
+    ) {
+      return;
+    }
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      setArenaError('الاتصال بالخادم غير متاح حالياً. بقي اللاعبان في اللوبي.');
+      return;
+    }
+    setArenaError(null);
+    setFightBusy(true);
+    wsRef.current.send(
+      JSON.stringify({
+        type: 'battle:fight_request',
+        pairKey: battleEncounter.pairKey,
+      })
+    );
+    if (fightTimeoutRef.current) {
+      clearTimeout(fightTimeoutRef.current);
+    }
+    fightTimeoutRef.current = setTimeout(() => {
+      fightTimeoutRef.current = null;
+      setFightBusy(false);
+    }, 12000);
+  }, [battleEncounter, fightBusy, activeArenaSession]);
+
+  const handleCheckArenaResult = useCallback(() => {
+    if (!activeArenaSession) return;
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      showToast('الاتصال بخادم اللوبي غير متاح حالياً.');
+      return;
+    }
+    setCheckingArenaResult(true);
+    wsRef.current.send(
+      JSON.stringify({
+        type: 'battle:check_result',
+        battleRoomId: activeArenaSession.battleRoomId,
+      })
+    );
+    setTimeout(() => {
+      setCheckingArenaResult(false);
+    }, 3000);
+  }, [activeArenaSession, showToast]);
+
+  const handleLeaveArena = useCallback(() => {
+    if (!activeArenaSession) return;
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({
+          type: 'battle:leave_arena',
+          battleRoomId: activeArenaSession.battleRoomId,
+        })
+      );
+    }
+    setCheckingArenaResult(false);
+    setArenaOpponentNotice(null);
+    setActiveArenaSession(null);
+  }, [activeArenaSession]);
+
+  const handlePositionCommit = useCallback((x: number, z: number) => {
+    setProfile((prev) => {
+      if (!prev) return prev;
+      dirtyRef.current = true;
+      return { ...prev, posX: x, posZ: z };
+    });
+  }, []);
+
+  const handleLinkGoogle = async () => {
+    if (!profile || !save) return;
+    setLinkingGoogle(true);
+    try {
+      const linked = await linkGuestToGoogle(mode, profile, save);
+      setMode(linked.mode);
+      setProfile(linked.profile);
+      setSave(linked.save);
+      setAnonymousHint(false);
+      showToast('تم ربط حسابك بحساب كوكل وحفظ تقدمك سحابياً!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'تعذر ربط الحساب بكوكل');
+    } finally {
+      setLinkingGoogle(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    if (!profile || !save) return;
+    await commitSaveNow(profile, save);
+    await logoutSession(mode, profile.uid);
+    wsRef.current?.close();
+    setActiveArenaSession(null);
+    setArenaResultModal(null);
+    setBattleEncounter(null);
+    setArenaError(null);
+    setNearBattleScreen(null);
+    setBroadcastModalOpen(false);
+    setBroadcastModalScreen(null);
+    setProfile(null);
+    setSave(null);
+    setProfileOpen(false);
+    setFriendsOpen(false);
+    setQuestsOpen(false);
+  };
+
+  if (openingVisible) {
+    return <OpeningScreen onComplete={finishOpening} />;
+  }
+
+  if (!profile || !save) {
+    return (
+      <ErrorBoundary>
+        <LoginScreen
+          loading={authLoading}
+          errorMsg={authError}
+          onGoogleLogin={handleGoogleLogin}
+          onGuestLogin={handleGuestLogin}
+        />
+      </ErrorBoundary>
+    );
+  }
+
+  const hero = CHARACTER_MAP.dan_kuso;
+  const currentRealm = REALMS[profile.worldId];
+
+  return (
+    <ErrorBoundary>
+      <div dir="rtl" className="relative h-screen w-screen overflow-hidden bg-slate-950">
+        {/* Full-screen 3D World Viewport — Zero movement buttons */}
+        <World3DViewport
+          worldId={profile.worldId}
+          characterId={profile.characterId}
+          username={profile.username}
+          spawnPos={spawnPos}
+          collectedItems={save.collectedItems}
+          remotePlayers={remotePlayers}
+          localEmote={localEmote}
+          trackedQuestId={trackedQuestId}
+          soloMode={false}
+          arenaScreensState={arenaScreensState}
+          onEnterPortal={handleEnterPortal}
+          onCollectItem={handleCollectItem}
+          onNearNpcChange={setNearNpc}
+          onNearCenterChange={(near) => {
+            setNearCenter(near);
+            if (!near) setCenterDismissed(false);
+          }}
+          onNearBattleScreenChange={setNearBattleScreen}
+          onSelectBattleScreen={(screen) => {
+            setBroadcastModalScreen(screen);
+            setBroadcastModalOpen(true);
+            void refreshArenaScreens();
+          }}
+          onMoveBroadcast={handleMoveBroadcast}
+          onPositionCommit={handlePositionCommit}
+        />
+
+        {/* Minimal Floating Corner HUD (No backdrop-blur over WebGL) */}
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between p-3 sm:p-4">
+          {/* Top-right (RTL start): Character Chip */}
+          <button
+            type="button"
+            onClick={() => setProfileOpen(true)}
+            className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-amber-400/35 bg-slate-950/85 px-3 py-2 text-right shadow-xl transition hover:border-amber-400/70"
+          >
+            <img
+              src={hero.imageUrl}
+              alt={hero.nameAr}
+              className="h-10 w-10 rounded-xl object-cover ring-1 ring-amber-400/40"
+            />
+            <div>
+              <div className="font-display text-xs font-bold text-white sm:text-sm">
+                {profile.username}
+              </div>
+              <div className="font-mono-nums text-[11px] text-amber-300">
+                Lv.{profile.level} · {profile.coins} عملة · {currentRealm.nameAr}
+              </div>
+            </div>
+          </button>
+
+          {/* Top-left (RTL end): Quests & Friends buttons */}
+          <div className="pointer-events-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setQuestsOpen(true)}
+              className="flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-950/85 px-3 py-2 text-xs font-bold text-slate-100 shadow-lg transition hover:border-amber-400/60 hover:text-amber-300"
+            >
+              <ScrollText className="h-4 w-4 text-amber-400" />
+              <span>المهام</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFriendsOpen(true)}
+              className="relative flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-950/85 px-3 py-2 text-xs font-bold text-slate-100 shadow-lg transition hover:border-amber-400/60 hover:text-amber-300"
+            >
+              <Users className="h-4 w-4 text-sky-400" />
+              <span>الأصدقاء</span>
+              {incomingRequests.length > 0 && (
+                <span className="font-mono-nums rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {incomingRequests.length}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Incoming Duo Arena Invite Banner */}
+        {incomingInvite && (
+          <div className="pointer-events-auto fixed top-20 left-1/2 z-40 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-2xl border border-sky-400/50 bg-slate-950/95 p-3.5 shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Users className="h-5 w-5 text-sky-400" />
+                <div>
+                  <div className="text-xs font-extrabold text-white">
+                    دعوة لعب زوجي من {incomingInvite.fromUsername}
+                  </div>
+                  <div className="text-[11px] text-slate-300">
+                    يدعوك لمواجهة ثنائية في ساحة القتال
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleRespondIncomingInvite(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                aria-label="رفض"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mt-2.5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => handleRespondIncomingInvite(false)}
+                className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700"
+              >
+                رفض
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRespondIncomingInvite(true)}
+                className="flex items-center gap-1 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
+              >
+                <Check className="h-3.5 w-3.5" />
+                قبول والانضمام
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Transient Realm Entry Banner */}
+        {portalBanner && (
+          <div className="pointer-events-none fixed top-20 left-1/2 z-20 -translate-x-1/2 rounded-2xl border border-amber-400/40 bg-slate-950/90 px-5 py-2.5 text-center shadow-2xl">
+            <div className="font-display text-base font-extrabold text-amber-300 sm:text-lg">
+              {portalBanner.title}
+            </div>
+            <div className="text-xs text-slate-300">{portalBanner.subtitle}</div>
+          </div>
+        )}
+
+        {/* Toast Notification */}
+        {toast && (
+          <div className="pointer-events-none fixed top-20 right-4 z-30 max-w-xs rounded-xl border border-emerald-400/40 bg-slate-950/90 px-3.5 py-2 text-xs font-semibold text-emerald-200 shadow-xl">
+            {toast}
+          </div>
+        )}
+
+        {/* Center-of-World Game Mode Launcher (Solo vs Play with Friend) */}
+        <CenterGameModal
+          open={profile.worldId === 'lobby' && nearCenter && !centerDismissed && !nearNpc}
+          friends={friends}
+          remotePlayers={remotePlayers}
+          pendingInviteTo={pendingInviteTo}
+          onStartSolo={handleStartSoloLinkedGame}
+          onInvitePlayer={handleInviteFriendToLinkedGame}
+          onCancelInvite={() => setPendingInviteTo(null)}
+          onClose={() => setCenterDismissed(true)}
+        />
+
+        {/* Giant Battle Screen Proximity Action */}
+        {profile.worldId === 'lobby' &&
+          nearBattleScreen &&
+          !activeArenaSession &&
+          !battleEncounter &&
+          !nearNpc &&
+          !(nearCenter && !centerDismissed) &&
+          !broadcastModalOpen && (
+            <div className="pointer-events-auto fixed bottom-6 left-1/2 z-30 -translate-x-1/2">
+              <button
+                type="button"
+                onClick={() => {
+                  setBroadcastModalScreen(nearBattleScreen);
+                  setBroadcastModalOpen(true);
+                  void refreshArenaScreens();
+                }}
+                className="flex items-center gap-2.5 rounded-2xl border border-amber-400/50 bg-slate-950/95 px-4 py-2.5 text-xs font-bold whitespace-nowrap text-amber-200 shadow-2xl transition hover:border-amber-300 hover:bg-slate-900"
+              >
+                <MonitorPlay className="h-4 w-4 text-amber-400" />
+                <span>مشاهدة النزالات · {nearBattleScreen.labelAr}</span>
+                {arenaScreensState.activeMatches.length > 0 && (
+                  <span className="font-mono-nums rounded-md bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                    {arenaScreensState.activeMatches.length} مباشر
+                  </span>
+                )}
+              </button>
+            </div>
+          )}
+
+        {/* Giant Stadium Screens Broadcast Modal */}
+        <ArenaBroadcastModal
+          open={broadcastModalOpen}
+          screen={broadcastModalScreen}
+          screensState={arenaScreensState}
+          onRefresh={refreshArenaScreens}
+          onClose={() => setBroadcastModalOpen(false)}
+        />
+
+        {/* Automatic Synchronized FIGHT Button (when exactly 2 players meet in Lobby) */}
+        {profile.worldId === 'lobby' && battleEncounter && !activeArenaSession && (
+          <div
+            className={`pointer-events-auto fixed left-1/2 z-30 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-2xl border border-rose-500/60 bg-slate-950/95 p-3 shadow-2xl transition-all ${
+              nearCenter && !centerDismissed && !nearNpc ? 'bottom-48' : 'bottom-6'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="min-w-0">
+                <div className="font-display truncate text-xs font-extrabold text-amber-300">
+                  مواجهة قريبة مع {battleEncounter.opponent.username}
+                </div>
+                <div className="truncate text-[11px] text-slate-300">
+                  {getBakuganForCharacter(profile.characterId).bakuganName} ×{' '}
+                  {battleEncounter.opponent.bakuganName}
+                </div>
+                {battleEncounter.status === 'opponent_approved' && (
+                  <div className="mt-0.5 truncate text-[11px] font-bold text-emerald-300">
+                    وافق {battleEncounter.opponent.username} · اضغط FIGHT للبدء
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={fightBusy || Boolean(battleEncounter.selfApproved)}
+                onClick={handleTriggerFight}
+                className="flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-rose-600 to-amber-500 px-4 py-2 font-display text-xs font-black tracking-wide text-white shadow-lg transition hover:from-rose-500 hover:to-amber-400 active:scale-95 disabled:opacity-60"
+              >
+                <Swords className="h-4 w-4" />
+                <span>
+                  {battleEncounter.status === 'starting' || fightBusy
+                    ? 'جاري التحضير...'
+                    : battleEncounter.selfApproved
+                      ? 'بانتظار الخصم...'
+                      : 'FIGHT'}
+                </span>
+              </button>
+            </div>
+
+            {arenaError && (
+              <div className="mt-2.5 flex items-start justify-between gap-2 rounded-xl border border-rose-400/40 bg-rose-950/60 px-2.5 py-2 text-[11px] leading-relaxed text-rose-200">
+                <span>{arenaError}</span>
+                <button
+                  type="button"
+                  onClick={() => setArenaError(null)}
+                  className="shrink-0 rounded p-0.5 text-rose-300 hover:bg-rose-900/60 hover:text-white"
+                  aria-label="إغلاق التنبيه"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Active Bakugan 3D Battle Arena Session Overlay */}
+        {activeArenaSession && (
+          <div className="fixed inset-0 z-50 flex flex-col bg-slate-950">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/35 bg-slate-950 px-3 py-2.5 sm:px-4">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Swords className="h-4 w-4 shrink-0 text-amber-400" />
+                <div className="min-w-0">
+                  <div className="font-display truncate text-xs font-extrabold text-amber-300 sm:text-sm">
+                    {activeArenaSession.players[0]?.username} × {activeArenaSession.players[1]?.username}
+                  </div>
+                  <div className="font-mono-nums truncate text-[11px] text-slate-400">
+                    غرفة الساحة: {activeArenaSession.battleRoomId}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={checkingArenaResult}
+                  onClick={handleCheckArenaResult}
+                  className="flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-slate-900 px-3 py-1.5 text-xs font-bold text-amber-200 transition hover:border-amber-400 hover:bg-slate-800 disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${checkingArenaResult ? 'animate-spin' : ''}`} />
+                  <span>{checkingArenaResult ? 'جاري التحقق...' : 'تحديث النتيجة'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleLeaveArena}
+                  className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-200 transition hover:border-rose-400/60 hover:text-rose-200"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>العودة إلى اللوبي</span>
+                </button>
+              </div>
+            </div>
+
+            {arenaOpponentNotice && (
+              <div className="flex items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-950/70 px-4 py-2 text-xs text-amber-200">
+                <span>{arenaOpponentNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setArenaOpponentNotice(null)}
+                  className="rounded p-0.5 text-amber-300 hover:bg-amber-900/60"
+                  aria-label="إغلاق"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            <iframe
+              src={activeArenaSession.joinUrl}
+              title="Bakugan 3D Battle Arena"
+              className="h-full w-full flex-1 border-0 bg-black"
+              allow="autoplay; fullscreen"
+            />
+          </div>
+        )}
+
+        {/* Real Arena Match Result Modal */}
+        {arenaResultModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-4">
+            <div className="w-full max-w-md rounded-2xl border border-amber-400/50 bg-slate-950 p-5 shadow-2xl">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/40">
+                    <Trophy className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-base font-extrabold text-amber-300">
+                      نتيجة المواجهة
+                    </h3>
+                    <div className="font-mono-nums text-[11px] text-slate-400">
+                      {arenaResultModal.battleRoomId}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setArenaResultModal(null)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  aria-label="إغلاق"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-4 rounded-xl border border-emerald-400/35 bg-emerald-950/40 px-4 py-3 text-center">
+                {arenaResultModal.result.winnerUsername ? (
+                  <>
+                    <div className="text-xs font-semibold text-emerald-300">الفائز في الساحة</div>
+                    <div className="font-display mt-0.5 text-lg font-black text-white">
+                      {arenaResultModal.result.winnerUsername}
+                    </div>
+                  </>
+                ) : (
+                  <div className="font-display text-sm font-bold text-white">
+                    انتهت المواجهة في ساحة القتال
+                  </div>
+                )}
+              </div>
+
+              {arenaResultModal.players.length === 2 && (
+                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                  {arenaResultModal.players.map((pl, idx) => {
+                    const isWinner =
+                      Boolean(arenaResultModal.result.winnerUid) &&
+                      arenaResultModal.result.winnerUid === pl.uid;
+                    const rounds =
+                      idx === 0
+                        ? arenaResultModal.result.p1RoundsWon
+                        : arenaResultModal.result.p2RoundsWon;
+                    return (
+                      <div
+                        key={pl.uid}
+                        className={`rounded-xl border p-3 ${
+                          isWinner
+                            ? 'border-amber-400/60 bg-amber-950/30'
+                            : 'border-slate-800 bg-slate-900/80'
+                        }`}
+                      >
+                        <div className="truncate text-xs font-bold text-white">{pl.username}</div>
+                        <div className="truncate text-[11px] text-slate-300">{pl.bakuganName}</div>
+                        {typeof rounds === 'number' && (
+                          <div className="font-mono-nums mt-1.5 text-xs font-extrabold text-amber-300">
+                            الجولات: {rounds}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setArenaResultModal(null)}
+                className="mt-4 w-full rounded-xl bg-amber-500 px-4 py-2.5 font-display text-xs font-extrabold text-slate-950 transition hover:bg-amber-400"
+              >
+                العودة إلى اللوبي
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Contextual NPC Dialogue */}
+        <NpcDialogueBubble
+          npc={nearNpc}
+          save={save}
+          onAcceptQuest={handleAcceptQuest}
+          onCompleteQuest={handleCompleteQuest}
+          onClose={() => setNearNpc(null)}
+        />
+
+        {/* Drawers */}
+        <QuestsDrawer
+          open={questsOpen}
+          currentWorldId={profile.worldId}
+          save={save}
+          trackedQuestId={trackedQuestId}
+          onSelectTrack={setTrackedQuestId}
+          onAcceptQuest={handleAcceptQuest}
+          onClose={() => setQuestsOpen(false)}
+        />
+
+        <FriendsDrawer
+          open={friendsOpen}
+          selfProfile={profile}
+          friends={friends}
+          incomingRequests={incomingRequests}
+          messages={messages}
+          onSearchPlayers={(q) => searchPlayersByUsername(mode, q, profile.uid)}
+          onSendRequest={async (p) => {
+            await sendFriendRequestAction(mode, profile, p);
+            showToast(`تم إرسال طلب صداقة إلى ${p.username}`);
+          }}
+          onRespondRequest={async (req, action) => {
+            await respondFriendRequestAction(mode, req, action, profile.uid);
+            await refreshServerSocial(profile.uid);
+            showToast(action === 'accepted' ? 'تمت إضافة الصديق بنجاح' : 'تم رفض الطلب');
+          }}
+          onRemoveFriend={async (fId) => {
+            await removeFriendAction(mode, fId);
+            await refreshServerSocial(profile.uid);
+          }}
+          onSendMessage={async (toUid, text, kind) => {
+            if (kind === 'gift') {
+              if (profile.coins < 20) return;
+              setProfile((prev) => {
+                if (!prev) return prev;
+                dirtyRef.current = true;
+                return { ...prev, coins: prev.coins - 20 };
+              });
+            }
+            await sendFriendMessageAction(mode, profile, toUid, text, kind);
+            if (kind === 'emote' && wsRef.current?.readyState === WebSocket.OPEN) {
+              wsRef.current.send(JSON.stringify({ type: 'player:emote', emote: text }));
+            }
+            await refreshServerSocial(profile.uid);
+          }}
+          onTeleportToFriend={(friend) => {
+            setFriendsOpen(false);
+            travelToWorld(friend.worldId, friend.posX, friend.posZ + 2);
+            showToast(`انتقلت إلى ${friend.username} في ${REALMS[friend.worldId]?.nameAr || ''}`);
+          }}
+          onClose={() => setFriendsOpen(false)}
+        />
+
+        <ProfileDrawer
+          open={profileOpen}
+          profile={profile}
+          save={save}
+          lastSavedAt={lastSavedAt}
+          muted={muted}
+          anonymousDisabledHint={anonymousHint}
+          linkingGoogle={linkingGoogle}
+          onToggleMute={() => {
+            const next = !muted;
+            soundEngine.muted = next;
+            setMuted(next);
+          }}
+          onLinkGoogle={handleLinkGoogle}
+          onReturnToLobby={() => travelToWorld('lobby')}
+          onLogout={handleLogout}
+          onClose={() => setProfileOpen(false)}
+        />
+      </div>
+    </ErrorBoundary>
+  );
+}

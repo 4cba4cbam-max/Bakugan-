@@ -1,0 +1,369 @@
+{
+  "cityModel": "public/models/world/downtown_toronto_yonge_and_dundas.glb",
+  "lobbyWorldUrl": "/models/world/downtown_toronto_yonge_and_dundas.glb",
+  "worldModelScale": 1.0,
+  "worldModelOffset": {
+    "x": 0,
+    "y": 0,
+    "z": 209
+  },
+  "sourceImages": [
+    "1000000511.webp",
+    "1000000512.webp",
+    "1000000513.webp",
+    "1000000514.webp",
+    "1000000515.webp",
+    "1000000516.webp",
+    "1000000517.webp",
+    "1000000518.webp"
+  ],
+  "replacementCount": 18,
+  "imageFit": "contain; no crop or stretch; centered on dark backing to preserve full artwork",
+  "geometryChanged": false,
+  "billboards": [
+    {
+      "slot": 1,
+      "material": "doordash_ad",
+      "materialIndex": 51,
+      "textureIndex": 44,
+      "imageIndex": 44,
+      "sourceImage": "1000000511.webp",
+      "sourceSize": [
+        1536,
+        864
+      ],
+      "billboardTextureSize": [
+        512,
+        1024
+      ],
+      "embeddedBytes": 292048,
+      "sha256": "7d077a8090f8df97c43c1c4f1143152279acfb810b9ec31a16e43c8acbc4eaf2"
+    },
+    {
+      "slot": 2,
+      "material": "telus_ad",
+      "materialIndex": 52,
+      "textureIndex": 45,
+      "imageIndex": 45,
+      "sourceImage": "1000000512.webp",
+      "sourceSize": [
+        1356,
+        1536
+      ],
+      "billboardTextureSize": [
+        128,
+        128
+      ],
+      "embeddedBytes": 30266,
+      "sha256": "e18409342f0c400e0194e179214bb45898414a21b1173a308b7f346fbc1e1103"
+    },
+    {
+      "slot": 3,
+      "material": "billboard_bsdf.014",
+      "materialIndex": 54,
+      "textureIndex": 46,
+      "imageIndex": 46,
+      "sourceImage": "1000000513.webp",
+      "sourceSize": [
+        1536,
+        1534
+      ],
+      "billboardTextureSize": [
+        1024,
+        512
+      ],
+      "embeddedBytes": 252076,
+      "sha256": "920289b895da2275f3522aed9883ff1ce594025234a6dbe6cfe3d8bfe7dc8716"
+    },
+    {
+      "slot": 4,
+      "material": "tim_hortons_billboard",
+      "materialIndex": 55,
+      "textureIndex": 47,
+      "imageIndex": 47,
+      "sourceImage": "1000000514.webp",
+      "sourceSize": [
+        1536,
+        1060
+      ],
+      "billboardTextureSize": [
+        1024,
+        2048
+      ],
+      "embeddedBytes": 800105,
+      "sha256": "6499d3c93bb2f62555c79aff71ee2a60cbf3cae05b1f5c9930979aa03d5710f0"
+    },
+    {
+      "slot": 5,
+      "material": "billboard_bsdf.015",
+      "materialIndex": 56,
+      "textureIndex": 48,
+      "imageIndex": 48,
+      "sourceImage": "1000000515.webp",
+      "sourceSize": [
+        1536,
+        1075
+      ],
+      "billboardTextureSize": [
+        1024,
+        1024
+      ],
+      "embeddedBytes": 650537,
+      "sha256": "8f02388d45d5d9bad35302423cf007131824f08f8ad40e62a9f3adba2021fc72"
+    },
+    {
+      "slot": 6,
+      "material": "billboard_bsdf.006",
+      "materialIndex": 60,
+      "textureIndex": 52,
+      "imageIndex": 52,
+      "sourceImage": "1000000516.webp",
+      "sourceSize": [
+        1536,
+        1087
+      ],
+      "billboardTextureSize": [
+        256,
+        512
+      ],
+      "embeddedBytes": 84221,
+      "sha256": "19512c60c27a0874eb9ba10d78d6cbc022130d56385dcc889d1ca4df76958eb3"
+    },
+    {
+      "slot": 7,
+      "material": "billboard_bsdf.001",
+      "materialIndex": 61,
+      "textureIndex": 53,
+      "imageIndex": 53,
+      "sourceImage": "1000000517.webp",
+      "sourceSize": [
+        1019,
+        1536
+      ],
+      "billboardTextureSize": [
+        512,
+        1024
+      ],
+      "embeddedBytes": 457758,
+      "sha256": "69e3f169c6081d142bca85216cf8da3d3f28abafef0011160921ace155bc265c"
+    },
+    {
+      "slot": 8,
+      "material": "billboard_bsdf.002",
+      "materialIndex": 62,
+      "textureIndex": 54,
+      "imageIndex": 54,
+      "sourceImage": "1000000518.webp",
+      "sourceSize": [
+        1536,
+        974
+      ],
+      "billboardTextureSize": [
+        256,
+        256
+      ],
+      "embeddedBytes": 64852,
+      "sha256": "30c3148ff6e9298a2c5529f9c77d3f5d6124786699cfb6f34551b4240500a848"
+    },
+    {
+      "slot": 9,
+      "material": "billboard_bsdf.003",
+      "materialIndex": 63,
+      "textureIndex": 55,
+      "imageIndex": 55,
+      "sourceImage": "1000000511.webp",
+      "sourceSize": [
+        1536,
+        864
+      ],
+      "billboardTextureSize": [
+        256,
+        256
+      ],
+      "embeddedBytes": 81670,
+      "sha256": "7d077a8090f8df97c43c1c4f1143152279acfb810b9ec31a16e43c8acbc4eaf2"
+    },
+    {
+      "slot": 10,
+      "material": "billboard_bsdf.007",
+      "materialIndex": 64,
+      "textureIndex": 56,
+      "imageIndex": 56,
+      "sourceImage": "1000000512.webp",
+      "sourceSize": [
+        1356,
+        1536
+      ],
+      "billboardTextureSize": [
+        256,
+        512
+      ],
+      "embeddedBytes": 125105,
+      "sha256": "e18409342f0c400e0194e179214bb45898414a21b1173a308b7f346fbc1e1103"
+    },
+    {
+      "slot": 11,
+      "material": "billboard_bsdf.009",
+      "materialIndex": 65,
+      "textureIndex": 57,
+      "imageIndex": 57,
+      "sourceImage": "1000000513.webp",
+      "sourceSize": [
+        1536,
+        1534
+      ],
+      "billboardTextureSize": [
+        512,
+        1024
+      ],
+      "embeddedBytes": 242048,
+      "sha256": "920289b895da2275f3522aed9883ff1ce594025234a6dbe6cfe3d8bfe7dc8716"
+    },
+    {
+      "slot": 12,
+      "material": "samsung_billboard",
+      "materialIndex": 66,
+      "textureIndex": 58,
+      "imageIndex": 58,
+      "sourceImage": "1000000514.webp",
+      "sourceSize": [
+        1536,
+        1060
+      ],
+      "billboardTextureSize": [
+        512,
+        256
+      ],
+      "embeddedBytes": 154417,
+      "sha256": "6499d3c93bb2f62555c79aff71ee2a60cbf3cae05b1f5c9930979aa03d5710f0"
+    },
+    {
+      "slot": 13,
+      "material": "billboard_bsdf.010",
+      "materialIndex": 67,
+      "textureIndex": 59,
+      "imageIndex": 59,
+      "sourceImage": "1000000515.webp",
+      "sourceSize": [
+        1536,
+        1075
+      ],
+      "billboardTextureSize": [
+        512,
+        256
+      ],
+      "embeddedBytes": 132271,
+      "sha256": "8f02388d45d5d9bad35302423cf007131824f08f8ad40e62a9f3adba2021fc72"
+    },
+    {
+      "slot": 14,
+      "material": "billboard_bsdf.013",
+      "materialIndex": 69,
+      "textureIndex": 61,
+      "imageIndex": 61,
+      "sourceImage": "1000000516.webp",
+      "sourceSize": [
+        1536,
+        1087
+      ],
+      "billboardTextureSize": [
+        1024,
+        1024
+      ],
+      "embeddedBytes": 748668,
+      "sha256": "19512c60c27a0874eb9ba10d78d6cbc022130d56385dcc889d1ca4df76958eb3"
+    },
+    {
+      "slot": 15,
+      "material": "billboard_bsdf.005",
+      "materialIndex": 75,
+      "textureIndex": 67,
+      "imageIndex": 67,
+      "sourceImage": "1000000517.webp",
+      "sourceSize": [
+        1019,
+        1536
+      ],
+      "billboardTextureSize": [
+        1024,
+        2048
+      ],
+      "embeddedBytes": 1199992,
+      "sha256": "69e3f169c6081d142bca85216cf8da3d3f28abafef0011160921ace155bc265c"
+    },
+    {
+      "slot": 16,
+      "material": "billboard_bsdf.004",
+      "materialIndex": 86,
+      "textureIndex": 81,
+      "imageIndex": 81,
+      "sourceImage": "1000000518.webp",
+      "sourceSize": [
+        1536,
+        974
+      ],
+      "billboardTextureSize": [
+        1024,
+        256
+      ],
+      "embeddedBytes": 141849,
+      "sha256": "30c3148ff6e9298a2c5529f9c77d3f5d6124786699cfb6f34551b4240500a848"
+    },
+    {
+      "slot": 17,
+      "material": "billboard_bsdf.008",
+      "materialIndex": 87,
+      "textureIndex": 82,
+      "imageIndex": 82,
+      "sourceImage": "1000000511.webp",
+      "sourceSize": [
+        1536,
+        864
+      ],
+      "billboardTextureSize": [
+        1024,
+        512
+      ],
+      "embeddedBytes": 763054,
+      "sha256": "7d077a8090f8df97c43c1c4f1143152279acfb810b9ec31a16e43c8acbc4eaf2"
+    },
+    {
+      "slot": 18,
+      "material": "cola_billboard",
+      "materialIndex": 89,
+      "textureIndex": 83,
+      "imageIndex": 83,
+      "sourceImage": "1000000512.webp",
+      "sourceSize": [
+        1356,
+        1536
+      ],
+      "billboardTextureSize": [
+        1024,
+        1024
+      ],
+      "embeddedBytes": 919851,
+      "sha256": "e18409342f0c400e0194e179214bb45898414a21b1173a308b7f346fbc1e1103"
+    }
+  ],
+  "hiddenWorldModel": "public/models/world/after_the_rain..._-_vr__sound.glb",
+  "hiddenWorldId": "hidden",
+  "hiddenPortal": {
+    "sourceWorld": "lobby",
+    "targetWorld": "hidden",
+    "revealRadius": 10,
+    "lobbyPosition": {
+      "x": -24,
+      "z": 0
+    },
+    "returnWorld": "lobby"
+  },
+  "returnPortal": {
+    "sourceWorld": "hidden",
+    "targetWorld": "lobby",
+    "position": {
+      "x": 0,
+      "z": 22
+    }
+  }
+}

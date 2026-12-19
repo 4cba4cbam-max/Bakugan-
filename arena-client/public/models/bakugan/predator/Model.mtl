@@ -1,0 +1,23 @@
+# Created by Metasequoia
+
+newmtl bakugan_g00_slot00
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 06Predator_02_WA.xtx.png
+
+newmtl bakugan_g00_slot01
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 06Predator_01_DA.xtx.png
+
+newmtl bakugan_g00_slot02
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 06Predator_03_WA.xtx.png
+

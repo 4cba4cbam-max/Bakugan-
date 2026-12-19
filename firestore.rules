@@ -1,0 +1,275 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerifiedOrGuest() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.firebase.sign_in_provider == 'anonymous'
+      );
+    }
+    function isValidCharacterId(cid) {
+      return cid is string && cid in [
+        'dan_kuso',
+        'runo_misaki',
+        'marucho_marukura',
+        'julie_makimoto',
+        'shun_kazami',
+        'alice_gehabich',
+        'desert_knight',
+        'forest_guardian',
+        'star_mage',
+        'mountain_nomad',
+        'treasure_scout'
+      ];
+    }
+    function isValidWorldId(wid) {
+      return wid is string && wid in [
+        'lobby',
+        'wind',
+        'shadow',
+        'fire',
+        'light',
+        'water',
+        'earth',
+        'classic_horizon'
+      ];
+    }
+
+    function isValidPlayerProfile(data, playerId) {
+      return data.keys().hasAll([
+          'uid', 'username', 'usernameLower', 'characterId', 'isGuest',
+          'level', 'xp', 'coins', 'posX', 'posZ', 'worldId', 'online',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'usernameLower', 'characterId', 'isGuest',
+          'level', 'xp', 'coins', 'posX', 'posZ', 'worldId', 'online',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == playerId && data.uid == request.auth.uid
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 24
+        && data.usernameLower is string && data.usernameLower.size() >= 2 && data.usernameLower.size() <= 24
+        && isValidCharacterId(data.characterId)
+        && data.isGuest is bool
+        && data.level is number && data.level >= 1 && data.level <= 999
+        && data.xp is number && data.xp >= 0 && data.xp <= 10000000
+        && data.coins is number && data.coins >= 0 && data.coins <= 10000000
+        && data.posX is number && data.posX >= -2000 && data.posX <= 2000
+        && data.posZ is number && data.posZ >= -2000 && data.posZ <= 2000
+        && isValidWorldId(data.worldId)
+        && data.online is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlayerSave(data, playerId) {
+      return data.keys().hasAll([
+          'uid', 'completedQuests', 'activeQuests', 'collectedItems',
+          'discoveredWorlds', 'questProgress', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'completedQuests', 'activeQuests', 'collectedItems',
+          'discoveredWorlds', 'questProgress', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == playerId && data.uid == request.auth.uid
+        && data.completedQuests is list && data.completedQuests.size() <= 50
+        && (data.completedQuests.size() == 0 || data.completedQuests[0] is string)
+        && data.activeQuests is list && data.activeQuests.size() <= 20
+        && (data.activeQuests.size() == 0 || data.activeQuests[0] is string)
+        && data.collectedItems is list && data.collectedItems.size() <= 150
+        && (data.collectedItems.size() == 0 || data.collectedItems[0] is string)
+        && data.discoveredWorlds is list && data.discoveredWorlds.size() <= 20
+        && (data.discoveredWorlds.size() == 0 || data.discoveredWorlds[0] is string)
+        && data.questProgress is map && data.questProgress.size() <= 50
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendRequest(data, requestId) {
+      return data.keys().hasAll([
+          'fromUid', 'fromUsername', 'fromCharacterId',
+          'toUid', 'toUsername', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'fromUid', 'fromUsername', 'fromCharacterId',
+          'toUid', 'toUsername', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.fromUid) && isValidId(data.toUid)
+        && data.fromUid != data.toUid
+        && requestId == (data.fromUid + '_' + data.toUid)
+        && data.fromUsername is string && data.fromUsername.size() >= 2 && data.fromUsername.size() <= 24
+        && isValidCharacterId(data.fromCharacterId)
+        && data.toUsername is string && data.toUsername.size() >= 2 && data.toUsername.size() <= 24
+        && data.status is string && data.status in ['pending', 'accepted', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendship(data, friendshipId) {
+      return data.keys().hasAll(['userA', 'userB', 'users', 'initiatedBy', 'createdAt'])
+        && data.keys().hasOnly(['userA', 'userB', 'users', 'initiatedBy', 'createdAt'])
+        && isValidId(data.userA) && isValidId(data.userB)
+        && data.userA < data.userB
+        && friendshipId == (data.userA + '_' + data.userB)
+        && data.users is list && data.users.size() == 2
+        && data.users[0] == data.userA && data.users[1] == data.userB
+        && isValidId(data.initiatedBy)
+        && data.initiatedBy in data.users
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFriendMessage(data) {
+      return data.keys().hasAll(['fromUid', 'fromUsername', 'toUid', 'text', 'kind', 'createdAt'])
+        && data.keys().hasOnly(['fromUid', 'fromUsername', 'toUid', 'text', 'kind', 'createdAt'])
+        && isValidId(data.fromUid) && isValidId(data.toUid)
+        && data.fromUid == request.auth.uid
+        && data.fromUid != data.toUid
+        && data.fromUsername is string && data.fromUsername.size() >= 2 && data.fromUsername.size() <= 24
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 280
+        && data.kind is string && data.kind in ['chat', 'emote', 'gift']
+        && data.createdAt is timestamp;
+    }
+
+    function hasAcceptedFriendRequest(userA, userB) {
+      return (
+        existsAfter(/databases/$(database)/documents/friendRequests/$(userA + '_' + userB)) &&
+        getAfter(/databases/$(database)/documents/friendRequests/$(userA + '_' + userB)).data.status == 'accepted'
+      ) || (
+        existsAfter(/databases/$(database)/documents/friendRequests/$(userB + '_' + userA)) &&
+        getAfter(/databases/$(database)/documents/friendRequests/$(userB + '_' + userA)).data.status == 'accepted'
+      );
+    }
+
+    match /players/{playerId} {
+      allow get: if isSignedIn() && isValidId(playerId);
+      allow list: if isSignedIn() && (
+        resource.data.uid == request.auth.uid ||
+        resource.data.online == true ||
+        resource.data.usernameLower is string
+      );
+      allow create: if isVerifiedOrGuest()
+        && isValidId(playerId)
+        && isValidPlayerProfile(incoming(), playerId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOrGuest()
+        && isValidId(playerId)
+        && isValidPlayerProfile(incoming(), playerId)
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'username', 'usernameLower', 'characterId', 'isGuest',
+          'level', 'xp', 'coins', 'posX', 'posZ', 'worldId', 'online', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /playerSaves/{playerId} {
+      allow get: if isSignedIn() && isValidId(playerId) && playerId == request.auth.uid;
+      allow list: if false;
+      allow create: if isVerifiedOrGuest()
+        && isValidId(playerId)
+        && isValidPlayerSave(incoming(), playerId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOrGuest()
+        && isValidId(playerId)
+        && isValidPlayerSave(incoming(), playerId)
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'completedQuests', 'activeQuests', 'collectedItems',
+          'discoveredWorlds', 'questProgress', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (
+        resource.data.fromUid == request.auth.uid ||
+        resource.data.toUid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        resource.data.fromUid == request.auth.uid ||
+        resource.data.toUid == request.auth.uid
+      );
+      allow create: if isVerifiedOrGuest()
+        && isValidId(requestId)
+        && isValidFriendRequest(incoming(), requestId)
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/players/$(incoming().toUid));
+      allow update: if isVerifiedOrGuest()
+        && isValidId(requestId)
+        && isValidFriendRequest(incoming(), requestId)
+        && existing().status == 'pending'
+        && incoming().status in ['accepted', 'declined']
+        && existing().toUid == request.auth.uid
+        && incoming().fromUid == existing().fromUid
+        && incoming().toUid == existing().toUid
+        && incoming().fromUsername == existing().fromUsername
+        && incoming().fromCharacterId == existing().fromCharacterId
+        && incoming().toUsername == existing().toUsername
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isVerifiedOrGuest() && isValidId(requestId) && (
+        existing().fromUid == request.auth.uid ||
+        existing().toUid == request.auth.uid
+      );
+    }
+
+    match /friendships/{friendshipId} {
+      allow get: if isSignedIn() && isValidId(friendshipId) && request.auth.uid in resource.data.users;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.users;
+      allow create: if isVerifiedOrGuest()
+        && isValidId(friendshipId)
+        && isValidFriendship(incoming(), friendshipId)
+        && request.auth.uid in incoming().users
+        && incoming().createdAt == request.time
+        && hasAcceptedFriendRequest(incoming().userA, incoming().userB);
+      allow update: if false;
+      allow delete: if isVerifiedOrGuest() && isValidId(friendshipId) && request.auth.uid in existing().users;
+    }
+
+    match /friendMessages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId) && (
+        resource.data.fromUid == request.auth.uid ||
+        resource.data.toUid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        resource.data.fromUid == request.auth.uid ||
+        resource.data.toUid == request.auth.uid
+      );
+      allow create: if isVerifiedOrGuest()
+        && isValidId(messageId)
+        && isValidFriendMessage(incoming())
+        && incoming().createdAt == request.time
+        && (
+          (incoming().fromUid < incoming().toUid && exists(/databases/$(database)/documents/friendships/$(incoming().fromUid + '_' + incoming().toUid))) ||
+          (incoming().toUid < incoming().fromUid && exists(/databases/$(database)/documents/friendships/$(incoming().toUid + '_' + incoming().fromUid)))
+        );
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

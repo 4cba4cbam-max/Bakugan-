@@ -1,0 +1,30 @@
+# Created by Metasequoia
+
+newmtl bakugan_g00_slot00
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 12_Storm_Skyress_3_WI.xtx.png
+
+newmtl bakugan_g00_slot02
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 12_Storm_Skyress_2_WI.xtx.png
+
+newmtl bakugan_g00_slot03
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 12_Storm_Skyress_1_WI.xtx.png
+
+newmtl bakugan_g00_slot04
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 12_Storm_Skyress_4_WI.xtx.png
+

@@ -1,0 +1,65 @@
+# Created by Metasequoia
+
+newmtl bakugan_g00_slot00
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 00_dan_eye.xtx.png
+
+newmtl bakugan_g00_slot01
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 00_dan_face.xtx.png
+
+newmtl bakugan_g00_slot02
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 00_dan_mouth.xtx.png
+
+newmtl bakugan_g00_slot03
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 00_dan_skin.xtx.png
+
+newmtl bakugan_g00_slot04
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 00_dan_goggle.xtx.png
+
+newmtl bakugan_g00_slot05
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 00_dan_wear.xtx.png
+
+newmtl bakugan_g00_slot06
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 00_dan_hair.xtx.png
+
+newmtl bakugan_g00_slot07
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 00_dan_item.xtx.png
+
+newmtl bakugan_g00_slot09
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 00_dan_mayu.xtx.png
+

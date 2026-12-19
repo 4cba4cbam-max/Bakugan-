@@ -1,0 +1,18 @@
+{
+  "description": "مجلد النماذج ثلاثية الأبعاد (3D Models) لشخصيات وعوالم باكوغان",
+  "supportedFormats": [".glb", ".gltf", ".obj", ".mtl"],
+  "characters": [
+    {
+      "id": "dan_kuso",
+      "name": "دان كوسو (Dan Kuso)",
+      "attribute": "Pyrus",
+      "modelUrl": "/models/characters/dan/Model.obj",
+      "mtlUrl": "/models/characters/dan/Model.mtl"
+    },
+    { "id": "runo_misaki", "name": "رونو ميساكي (Runo Misaki)", "attribute": "Haos" },
+    { "id": "marucho_marukura", "name": "ماروتشو ماروكورا (Marucho)", "attribute": "Aquos" },
+    { "id": "julie_makimoto", "name": "جولي ماكيموتو (Julie)", "attribute": "Subterra" },
+    { "id": "shun_kazami", "name": "شون كازامي (Shun Kazami)", "attribute": "Ventus" },
+    { "id": "alice_gehabich", "name": "أليس جيهابيتش (Alice)", "attribute": "Darkus" }
+  ]
+}

@@ -1,0 +1,23 @@
+# Created by Metasequoia
+
+newmtl bakugan_g00_slot00
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 05_tigrerra_u_2_LI.xtx.png
+
+newmtl bakugan_g00_slot01
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 05_tigrerra_u_3_LI.xtx.png
+
+newmtl bakugan_g00_slot02
+Ka 0.00000 0.00000 0.00000
+Kd 0.50000 0.50000 0.50000
+Ks 0.00000 0.00000 0.00000
+Ns 0.00000
+map_Kd 05_tigrerra_u_1_LI.xtx.png
+

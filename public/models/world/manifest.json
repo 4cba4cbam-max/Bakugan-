@@ -1,0 +1,43 @@
+{
+  "description": "مجلد نماذج العوالم ثلاثية الأبعاد (World Models) لملفات البيئة والساحات",
+  "supportedFormats": [
+    ".glb",
+    ".gltf",
+    ".obj",
+    ".mtl"
+  ],
+  "worlds": [
+    {
+      "id": "lobby",
+      "name": "لوبي تورونتو · Yonge-Dundas",
+      "modelUrl": "/models/world/downtown_toronto_yonge_and_dundas.glb",
+      "reservedZone": "منطقة مركزية مخصصة للّوبي والبوابات"
+    },
+    {
+      "id": "fire",
+      "name": "عالم بايروس · النار"
+    },
+    {
+      "id": "wind",
+      "name": "عالم فينتوس · الرياح"
+    },
+    {
+      "id": "earth",
+      "name": "عالم سوبتيرا · الأرض"
+    },
+    {
+      "id": "light",
+      "name": "عالم هاوس · النور",
+      "modelUrl": "/models/world/lobby/Model.obj",
+      "mtlUrl": "/models/world/lobby/Model.mtl"
+    },
+    {
+      "id": "shadow",
+      "name": "عالم داركوس · الظلام"
+    },
+    {
+      "id": "classic_horizon",
+      "name": "عالم الأساطير المفتوح"
+    }
+  ]
+}

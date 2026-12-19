@@ -1,0 +1,132 @@
+{
+  "version": "1.0",
+  "directory": "public/arena/models/bakugan/",
+  "description": "Directory for imported closed ball and opened Bakugan monster 3D models.",
+  "models": [
+    {
+      "id": "bakugan_model_obj",
+      "speciesId": "drago-ignis",
+      "obj": "/arena/models/bakugan/Model.obj",
+      "mtl": "/arena/models/bakugan/Model.mtl",
+      "textures": [
+        "/arena/models/bakugan/0000002CB800_CPDB_v1.png",
+        "/arena/models/bakugan/000002269000_CPDB_v1.png",
+        "/arena/models/bakugan/0000023B8800_CPDB_v1.png",
+        "/arena/models/bakugan/00000250C000_CPDB_v1.png"
+      ]
+    },
+    {
+      "id": "bakugan_maxus_dragonoid_obj",
+      "speciesId": "drago-maxus",
+      "obj": "/arena/models/bakugan/maxus-dragonoid/Model.obj",
+      "mtl": "/arena/models/bakugan/maxus-dragonoid/Model.mtl",
+      "textures": [
+        "/arena/models/bakugan/maxus-dragonoid/000001B8D000_CPDB_v1.png",
+        "/arena/models/bakugan/maxus-dragonoid/000001CF0000_CPDB_v1.png",
+        "/arena/models/bakugan/maxus-dragonoid/000001E52800_CPDB_v1.png",
+        "/arena/models/bakugan/maxus-dragonoid/000001FBA000_CPDB_v1.png"
+      ]
+    },
+    {
+      "id": "bakugan_ingram_obj",
+      "speciesId": "zephyr-falcon",
+      "obj": "/arena/models/bakugan/ingram/Model.obj",
+      "mtl": "/arena/models/bakugan/ingram/Model.mtl",
+      "textures": [
+        "/arena/models/bakugan/ingram/000002AFC000_CPDB_v1.png",
+        "/arena/models/bakugan/ingram/000002C70000_CPDB_v1.png",
+        "/arena/models/bakugan/ingram/000002DE4800_CPDB_v1.png",
+        "/arena/models/bakugan/ingram/000002F58800_CPDB_v1.png"
+      ]
+    },
+    {
+      "id": "bakugan_ingram_sparks_obj",
+      "speciesId": "zephyr-falcon-sparks",
+      "obj": "/arena/models/bakugan/ingram-sparks/Model.obj",
+      "mtl": "/arena/models/bakugan/ingram-sparks/Model.mtl",
+      "textures": [
+        "/arena/models/bakugan/ingram-sparks/00000043D000_CPDB_v1.png",
+        "/arena/models/bakugan/ingram-sparks/00000277C000_CPDB_v1.png",
+        "/arena/models/bakugan/ingram-sparks/00000289D800_CPDB_v1.png",
+        "/arena/models/bakugan/ingram-sparks/0000029C0800_CPDB_v1.png"
+      ]
+    },
+    {
+      "id": "bakugan_predator_obj",
+      "speciesId": "hydra-tide",
+      "obj": "/arena/models/bakugan/predator/Model.obj",
+      "mtl": "/arena/models/bakugan/predator/Model.mtl",
+      "textures": [
+        "/arena/models/bakugan/predator/06Predator_01_DA.xtx.png",
+        "/arena/models/bakugan/predator/06Predator_01_EA.xtx.png",
+        "/arena/models/bakugan/predator/06Predator_01_WA.xtx.png",
+        "/arena/models/bakugan/predator/06Predator_02_DA.xtx.png",
+        "/arena/models/bakugan/predator/06Predator_02_EA.xtx.png",
+        "/arena/models/bakugan/predator/06Predator_02_WA.xtx.png",
+        "/arena/models/bakugan/predator/06Predator_03_DA.xtx.png",
+        "/arena/models/bakugan/predator/06Predator_03_EA.xtx.png",
+        "/arena/models/bakugan/predator/06Predator_03_WA.xtx.png"
+      ]
+    },
+    {
+      "id": "bakugan_reaper_obj",
+      "speciesId": "shadow-reaper",
+      "obj": "/arena/models/bakugan/reaper/Model.obj",
+      "mtl": "/arena/models/bakugan/reaper/Model.mtl",
+      "textures": [
+        "/arena/models/bakugan/reaper/25_Reaper_U01_DA.xtx.png",
+        "/arena/models/bakugan/reaper/25_Reaper_U02_DA.xtx.png",
+        "/arena/models/bakugan/reaper/25_Reaper_U03_DA.xtx.png"
+      ]
+    },
+    {
+      "id": "bakugan_percival_obj",
+      "speciesId": "darkus-percival",
+      "obj": "/arena/models/bakugan/percival/Model.obj",
+      "mtl": "/arena/models/bakugan/percival/Model.mtl",
+      "textures": [
+        "/arena/models/bakugan/percival/000003D0F000_CPDB_v1.png",
+        "/arena/models/bakugan/percival/000003EAA000_CPDB_v1.png",
+        "/arena/models/bakugan/percival/000004067800_CPDB_v1.png",
+        "/arena/models/bakugan/percival/000004221800_CPDB_v1.png"
+      ]
+    },
+    {
+      "id": "bakugan_tigrerra_obj",
+      "speciesId": "lumina-knight",
+      "obj": "/arena/models/bakugan/tigrerra/Model.obj",
+      "mtl": "/arena/models/bakugan/tigrerra/Model.mtl",
+      "textures": [
+        "/arena/models/bakugan/tigrerra/05_tigrerra_u_1_LI.xtx.png",
+        "/arena/models/bakugan/tigrerra/05_tigrerra_u_2_LI.xtx.png",
+        "/arena/models/bakugan/tigrerra/05_tigrerra_u_3_LI.xtx.png",
+        "/arena/models/bakugan/tigrerra/ramp_LI.xtx.png"
+      ]
+    },
+    {
+      "id": "bakugan_naga_obj",
+      "speciesId": "silent-naga",
+      "obj": "/arena/models/bakugan/naga/Model.obj",
+      "mtl": "/arena/models/bakugan/naga/Model.mtl",
+      "textures": [
+        "/arena/models/bakugan/naga/66_Naga_U_01_FI.xtx.png",
+        "/arena/models/bakugan/naga/66_Naga_U_02_FI.xtx.png",
+        "/arena/models/bakugan/naga/66_Naga_U_03_FI.xtx.png",
+        "/arena/models/bakugan/naga/66_Naga_U_04_FI.xtx.png",
+        "/arena/models/bakugan/naga/ramp_FI.xtx.png"
+      ]
+    },
+    {
+      "id": "bakugan_skyress_obj",
+      "speciesId": "ventus-skyress",
+      "obj": "/arena/models/bakugan/skyress/Model.obj",
+      "mtl": "/arena/models/bakugan/skyress/Model.mtl",
+      "textures": [
+        "/arena/models/bakugan/skyress/12_Storm_Skyress_1_WI.xtx.png",
+        "/arena/models/bakugan/skyress/12_Storm_Skyress_2_WI.xtx.png",
+        "/arena/models/bakugan/skyress/12_Storm_Skyress_3_WI.xtx.png",
+        "/arena/models/bakugan/skyress/12_Storm_Skyress_4_WI.xtx.png"
+      ]
+    }
+  ]
+}
