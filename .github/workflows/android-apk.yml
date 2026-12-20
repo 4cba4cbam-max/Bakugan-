@@ -48,7 +48,7 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=8192
           CI: "true"
-        run: npx vite build --minify=false --reportCompressedSize=false
+        run: npx vite build --minify=false
         timeout-minutes: 90
       - name: Add Android platform if missing
         run: |
