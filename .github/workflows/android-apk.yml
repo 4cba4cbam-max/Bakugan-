@@ -44,12 +44,11 @@ jobs:
           df -h .
           echo "=== Project directories ==="
           du -sh src public arena-client node_modules 2>/dev/null || true
-          echo "=== Largest public assets ==="
-          find public -type f -printf '%s %p\\n' 2>/dev/null | sort -nr | head -20
-      - name: Build main application
+      - name: Build main application (low-memory mode)
         env:
-          NODE_OPTIONS: --max-old-space-size=6144
-        run: npx vite build
+          NODE_OPTIONS: --max-old-space-size=8192
+          CI: "true"
+        run: npx vite build --minify=false --reportCompressedSize=false
         timeout-minutes: 90
       - name: Add Android platform if missing
         run: |
