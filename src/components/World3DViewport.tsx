@@ -316,7 +316,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     });
     // A little more internal resolution noticeably sharpens character edges and textures
     // without forcing a full 2x render on mid-range Android GPUs.
-    const pixelRatioLimit = isMobilePerformanceMode ? 1.25 : 1.6;
+    const pixelRatioLimit = isMobilePerformanceMode ? 1.1 : 1.6;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, pixelRatioLimit));
     renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -352,7 +352,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     keyLight.position.set(22, 34, 18);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
-      keyLight.shadow.mapSize.set(isMobilePerformanceMode ? 768 : 1536, isMobilePerformanceMode ? 768 : 1536);
+      keyLight.shadow.mapSize.set(isMobilePerformanceMode ? 512 : 1536, isMobilePerformanceMode ? 768 : 1536);
       keyLight.shadow.camera.near = 2;
       keyLight.shadow.camera.far = 140;
       const d = 52;
@@ -2046,9 +2046,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
             ctx.worldMixers.push(mixer);
           }
 
-          if (!ctx.isSoftwareGl) {
-            ctx.renderer.compile(ctx.scene, ctx.camera);
-          }
+          // Compile materials on demand instead of blocking world entry.
         },
         undefined,
         (err) => {
@@ -2089,9 +2087,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     ctx.particles = points;
     ctx.realmGroup.add(points);
 
-    if (!ctx.isSoftwareGl) {
-      ctx.renderer.compile(ctx.scene, ctx.camera);
-    }
+    // Compile materials on demand instead of blocking world entry.
   }, [worldId, reloadNonce]);
 
   // Calculate drag handle offset clamped to 44px radius
