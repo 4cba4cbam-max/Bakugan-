@@ -1836,7 +1836,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           let bestScore = Infinity;
           for (let x = bounds.min.x + radius; x <= bounds.max.x - radius; x += 4) {
             for (let z = bounds.min.z + radius; z <= bounds.max.z - radius; z += 4) {
-              const score = Math.hypot(x - realm.spawnX, z - realm.spawnZ);
+              const score = Math.hypot(x - (realm.spawnX ?? 0), z - (realm.spawnZ ?? 0));
               if (score >= bestScore) continue;
               let floor: number | null = null;
               let clear = true;
