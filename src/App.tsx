@@ -754,8 +754,8 @@ export default function App() {
       const s = saveRef.current;
       if (!p || !s) return;
 
-      const realm = REALMS[targetWorldId];
-      if (!realm) return;
+      if (targetWorldId !== 'lobby') return;
+      const realm = REALMS.lobby;
 
       const nextX = typeof targetX === 'number' ? targetX : realm.spawnX;
       const nextZ = typeof targetZ === 'number' ? targetZ : realm.spawnZ;
