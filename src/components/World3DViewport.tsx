@@ -319,7 +319,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     const pixelRatioLimit = isMobilePerformanceMode ? 1.1 : 1.6;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, pixelRatioLimit));
     renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.enabled = !isSoftwareGl && !isMobilePerformanceMode;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
@@ -336,7 +336,9 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     scene.environment = envTarget.texture;
     pmrem.dispose();
 
-    THREE.Cache.enabled = true;
+    // Avoid retaining a second copy of large world assets in the WebView cache.
+    THREE.Cache.enabled = false;
+    THREE.Cache.clear();
 
     const camera = new THREE.PerspectiveCamera(
       52,
@@ -351,7 +353,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     const keyLight = new THREE.DirectionalLight(0xffd7a3, 1.75);
     keyLight.position.set(22, 34, 18);
     if (!isSoftwareGl) {
-      keyLight.castShadow = true;
+      keyLight.castShadow = !isMobilePerformanceMode;
       keyLight.shadow.mapSize.set(isMobilePerformanceMode ? 512 : 1536, isMobilePerformanceMode ? 768 : 1536);
       keyLight.shadow.camera.near = 2;
       keyLight.shadow.camera.far = 140;
@@ -1296,7 +1298,10 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       disposeObject3D(remoteGroup);
       disposeObject3D(localRig.group);
       disposeObject3D(tapRing);
+      scene.environment = null;
       envTarget.dispose();
+      THREE.Cache.clear();
+      renderer.renderLists.dispose();
       renderer.dispose();
       if (canvasEl.parentNode === container) {
         container.removeChild(canvasEl);
@@ -1646,7 +1651,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
               const map = phong.map || null;
               if (map) {
                 map.colorSpace = THREE.SRGBColorSpace;
-                map.anisotropy = Math.min(8, maxAniso);
+                map.anisotropy = Math.min(isMobilePerformanceMode ? 4 : 8, maxAniso);
                 map.needsUpdate = true;
               }
               const col = phong.color ? phong.color.clone() : new THREE.Color(0xffffff);
@@ -1710,8 +1715,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
             const isSand = !isBakedCity && upperName.includes('sand');
 
             if (!ctx.isSoftwareGl && !isSky) {
-              mesh.receiveShadow = true;
-              mesh.castShadow = !isSand && !isBakedCity;
+              mesh.receiveShadow = !isBakedCity && !isMobilePerformanceMode;
+              mesh.castShadow = !isSand && !isBakedCity && !isMobilePerformanceMode;
             }
 
             if (isSky) {
@@ -1769,13 +1774,13 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
                 }
                 if (isBakedCity && 'envMapIntensity' in mat) {
                   const stdMat = mat as THREE.MeshStandardMaterial;
-                  stdMat.envMapIntensity = 0.45;
+                  // Keep the baked city lighting and original material colors intact.
                   if (stdMat.emissiveMap) {
-                    stdMat.emissiveIntensity = 1.15;
-                    stdMat.emissiveMap.anisotropy = Math.min(8, maxAniso);
+                    // Preserve the exported emissive intensity.
+                    stdMat.emissiveMap.anisotropy = Math.min(isMobilePerformanceMode ? 4 : 8, maxAniso);
                   }
                   if (stdMat.map) {
-                    stdMat.map.anisotropy = Math.min(8, maxAniso);
+                    stdMat.map.anisotropy = Math.min(isMobilePerformanceMode ? 4 : 8, maxAniso);
                   }
                 }
               }
@@ -1856,8 +1861,12 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           const top = Math.max(12, bounds.max.y + 2);
           let best: { x: number; y: number; z: number } | null = null;
           let bestScore = Infinity;
-          for (let x = bounds.min.x + radius; x <= bounds.max.x - radius; x += 4) {
-            for (let z = bounds.min.z + radius; z <= bounds.max.z - radius; z += 4) {
+          // Bound the plaza search to nearby candidates instead of scanning the entire city.
+          const originX = realm.spawnX ?? 0;
+          const originZ = realm.spawnZ ?? 0;
+          const searchRadius = 32;
+          for (let x = Math.max(bounds.min.x + radius, originX - searchRadius); x <= Math.min(bounds.max.x - radius, originX + searchRadius); x += 8) {
+            for (let z = Math.max(bounds.min.z + radius, originZ - searchRadius); z <= Math.min(bounds.max.z - radius, originZ + searchRadius); z += 8) {
               const score = Math.hypot(x - (realm.spawnX ?? 0), z - (realm.spawnZ ?? 0));
               if (score >= bestScore) continue;
               let floor: number | null = null;
