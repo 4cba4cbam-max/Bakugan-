@@ -128,7 +128,7 @@ export interface CharacterModelRig {
   rightArm: THREE.Group;
   cape: THREE.Mesh;
   companionOrb: THREE.Group;
-  updateAnimation?: (moving: boolean, walkCycle: number, nowMs: number, dt: number) => void;
+  updateAnimation?: (moving: boolean, walkCycle: number, nowMs: number, dt: number, running?: boolean) => void;
 }
 
 function createBakuganSphere(
@@ -810,7 +810,7 @@ function attachDan3DModelAsync(rig: CharacterModelRig): void {
       rig.bodyPivot.add(modelRoot);
       rig.bodyPivot.visible = true;
 
-      rig.updateAnimation = (moving: boolean, walkCycle: number, nowMs: number, dt: number) => {
+      rig.updateAnimation = (moving: boolean, walkCycle: number, nowMs: number, dt: number, running = false) => {
         const blend = 1 - Math.exp(-dt * 9);
         if (moving) {
           const swing = Math.sin(walkCycle);
@@ -824,15 +824,16 @@ function attachDan3DModelAsync(rig: CharacterModelRig): void {
           hips.position.y += (hipsBaseY + bounce * 1.5 * s - hips.position.y) * blend;
           hips.rotation.y += (swing * 0.055 - hips.rotation.y) * blend;
           hips.rotation.z += (opposite * 0.025 - hips.rotation.z) * blend;
-          chest.rotation.x += (0.075 + bounce * 0.012 - chest.rotation.x) * blend;
+          chest.rotation.x += ((running ? 0.16 : 0.075) + bounce * 0.012 - chest.rotation.x) * blend;
           chest.rotation.y += (-swing * 0.075 - chest.rotation.y) * blend;
           chest.rotation.z += (-opposite * 0.018 - chest.rotation.z) * blend;
           head.rotation.x += (-0.035 - head.rotation.x) * blend;
           head.rotation.y += (-swing * 0.025 - head.rotation.y) * blend;
 
           // Legs: -x rotates thigh forward (+Z), +x bends knee backward (-Z)
-          const targetThighL = swing * 0.62 - liftL * 0.12;
-          const targetThighR = -swing * 0.62 - liftR * 0.12;
+          const stride = running ? 0.86 : 0.62;
+          const targetThighL = swing * stride - liftL * 0.12;
+          const targetThighR = -swing * stride - liftR * 0.12;
           const targetShinL = 0.06 + liftL * 0.48;
           const targetShinR = 0.06 + liftR * 0.48;
 
