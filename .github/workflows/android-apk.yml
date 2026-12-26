@@ -67,6 +67,22 @@ jobs:
             npx --yes cap add android
           fi
         timeout-minutes: 10
+      - name: Lock game to landscape
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          pattern = r'(<activity\b[^>]*android:name="\.MainActivity"[^>]*)(>)'
+          def landscape(m):
+              tag = re.sub(r'\s+android:screenOrientation="[^"]*"', '', m.group(1))
+              return tag + ' android:screenOrientation="landscape"' + m.group(2)
+          s, count = re.subn(pattern, landscape, s, count=1)
+          if count != 1:
+              raise SystemExit("MainActivity not found")
+          p.write_text(s)
+          PY
       - name: Sync Capacitor
         run: npx cap sync android
         timeout-minutes: 10
