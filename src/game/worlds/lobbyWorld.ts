@@ -40,7 +40,7 @@ export const LOBBY_REALM: RealmDefinition = {
     { minX: -14.8, maxX: 13.5, minZ: -56, maxZ: 56 },
     { minX: 35.1, maxX: 38.5, minZ: -19.2, maxZ: -15.8 },
   ],
-  indoorCamera: { dist: 9.6, height: 4.3 },
+  indoorCamera: { dist: 1.35, height: 1.85 },
   spawnX: 1.5,
   spawnZ: 10.6,
   particleColor: 0xfbbf24,
