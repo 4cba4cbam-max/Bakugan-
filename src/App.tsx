@@ -169,7 +169,7 @@ export default function App() {
   }, [portalBanner]);
 
   const applySession = useCallback((session: LoadedSession) => {
-    const validWorldId: WorldId = REALMS[session.profile.worldId] ? session.profile.worldId : 'lobby';
+    const validWorldId: WorldId = 'lobby';
     const normalizedProfile: PlayerProfile =
       validWorldId === session.profile.worldId
         ? { ...session.profile, characterId: 'dan_kuso' }
