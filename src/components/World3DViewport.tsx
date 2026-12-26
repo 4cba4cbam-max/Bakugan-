@@ -177,6 +177,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     cx: number;
     cy: number;
   }>({ active: false, ox: 0, oy: 0, cx: 0, cy: 0 });
+  const joystickRef = useRef({ pointerId: -1, x: 0, y: 0 });
+  const [stick, setStick] = useState({ x: 0, y: 0 });
   const [guideAngleDeg, setGuideAngleDeg] = useState<number | null>(null);
 
   // Latest props synced into refs for 60fps loop without re-creating renderer
@@ -455,13 +457,15 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
         dragState.pointerId = e.pointerId;
         dragState.mode = 'orbit';
         dragState.lastOrbitX = e.clientX;
+        dragState.cy = e.clientY;
         dragState.movedPx = 0;
         return;
       }
       if (e.button !== 0) return;
       dragState.active = true;
       dragState.pointerId = e.pointerId;
-      dragState.mode = 'walk';
+      dragState.mode = 'orbit';
+      dragState.lastOrbitX = e.clientX;
       dragState.ox = e.clientX;
       dragState.oy = e.clientY;
       dragState.cx = e.clientX;
@@ -473,6 +477,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       if (!dragState.active || e.pointerId !== dragState.pointerId) return;
       if (dragState.mode === 'orbit') {
         const dx = e.clientX - dragState.lastOrbitX;
+        dragState.movedPx += Math.hypot(dx, e.clientY - dragState.cy);
         dragState.lastOrbitX = e.clientX;
         if (threeCtxRef.current) {
           threeCtxRef.current.cameraYaw -= dx * 0.006;
@@ -501,7 +506,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
     const onPointerUp = (e: PointerEvent) => {
       if (!dragState.active || e.pointerId !== dragState.pointerId) return;
-      const wasTap = dragState.mode === 'walk' && dragState.movedPx <= 10;
+      const wasTap = e.type !== 'pointercancel' && dragState.movedPx <= 10 && e.button !== 2;
       dragState.active = false;
       setDragVisual((prev) => (prev.active ? { ...prev, active: false } : prev));
 
@@ -655,6 +660,19 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       const ps = playerStateRef.current;
       const charDef = CHARACTER_MAP[normalizeCharacterId(charIdRef.current)];
 
+      // Standard browser Gamepad API: left stick moves, right stick orbits.
+      const pad = Array.from(navigator.getGamepads?.() ?? []).find(p => p && p.connected);
+      const deadzone = (v: number) => Math.abs(v) < 0.16 ? 0 : Math.sign(v) * (Math.abs(v) - 0.16) / 0.84;
+      const padX = pad ? deadzone(pad.axes[0] ?? 0) : 0;
+      const padY = pad ? deadzone(pad.axes[1] ?? 0) : 0;
+      const lookX = pad ? deadzone(pad.axes[2] ?? 0) : 0;
+      const lookY = pad ? deadzone(pad.axes[3] ?? 0) : 0;
+      if (lookX || lookY) {
+        ctx.cameraYaw -= lookX * 2.5 * dt;
+        ctx.cameraPitch = Math.max(-0.55, Math.min(0.65, ctx.cameraPitch + lookY * 1.7 * dt));
+        ctx.lastManualOrbitAt = now;
+      }
+
       // Camera orbit via Q/E
       if (keysPressed.has('q')) {
         ctx.cameraYaw += 1.6 * dt;
@@ -677,6 +695,13 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       if (keysPressed.has('d') || keysPressed.has('arrowright')) kbRight += 1;
       if (keysPressed.has('a') || keysPressed.has('arrowleft')) kbRight -= 1;
 
+      const stickInput = joystickRef.current;
+      if (stickInput.pointerId !== -1) {
+        kbRight += stickInput.x;
+        kbForward -= stickInput.y;
+      }
+      kbRight += padX;
+      kbForward -= padY;
       const sinYaw = Math.sin(ctx.cameraYaw);
       const cosYaw = Math.cos(ctx.cameraYaw);
 
@@ -719,7 +744,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
       const moveLen = Math.hypot(moveX, moveZ);
       const isMoving = moveLen > 0.01;
-      const baseSpeed = 15 * charDef.speedBonus;
+      const baseSpeed = 15 * charDef.speedBonus * Math.min(1, moveLen);
 
       if (isMoving) {
         const nx = moveX / moveLen;
@@ -883,8 +908,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
       // Smooth 3rd-person camera follow + wall occlusion prevention
       const isIndoorObj = Boolean(realm.worldModelUrl?.toLowerCase().endsWith('.obj'));
-      const camDist = realm.indoorCamera?.dist ?? (isIndoorObj ? 5.3 : 12.2);
-      const camHeight = ps.y + (realm.indoorCamera?.height ?? (isIndoorObj ? 2.5 : 5.8));
+      const camDist = realm.indoorCamera?.dist ?? (isIndoorObj ? 4.5 : 5.8);
+      const camHeight = ps.y + (realm.indoorCamera?.height ?? (isIndoorObj ? 2.5 : 2.9)) + Math.sin(ctx.cameraPitch) * camDist;
       camDesiredPos.set(
         ps.x + Math.sin(ctx.cameraYaw) * camDist,
         camHeight,
@@ -908,9 +933,9 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       }
       ctx.camera.position.lerp(camDesiredPos, 1 - Math.exp(-8.5 * dt));
       camLookAt.set(
-        ps.x + Math.sin(ps.facing) * 1.1,
+        ps.x - Math.sin(ctx.cameraYaw) * 0.45,
         ps.y + 1.55,
-        ps.z + Math.cos(ps.facing) * 1.1
+        ps.z - Math.cos(ctx.cameraYaw) * 0.45
       );
       ctx.camera.lookAt(camLookAt);
 
@@ -2155,6 +2180,45 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
         </div>
       )}
 
+      {/* Fixed movement stick; independent of camera touch gestures. */}
+      {!modelLoading && (
+        <div
+          aria-label="Movement joystick"
+          className="absolute bottom-6 left-6 z-30 flex h-28 w-28 items-center justify-center rounded-full border border-white/35 bg-slate-950/25"
+          style={{ touchAction: 'none' }}
+          onPointerDown={(e) => {
+            if (joystickRef.current.pointerId !== -1) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            joystickRef.current.pointerId = e.pointerId;
+            const r = e.currentTarget.getBoundingClientRect();
+            const dx = e.clientX - (r.left + r.width / 2);
+            const dy = e.clientY - (r.top + r.height / 2);
+            const d = Math.max(38, Math.hypot(dx, dy));
+            const v = { x: dx / d, y: dy / d };
+            Object.assign(joystickRef.current, v);
+            setStick(v);
+          }}
+          onPointerMove={(e) => {
+            if (joystickRef.current.pointerId !== e.pointerId) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            const dx = e.clientX - (r.left + r.width / 2);
+            const dy = e.clientY - (r.top + r.height / 2);
+            const d = Math.max(38, Math.hypot(dx, dy));
+            const v = { x: dx / d, y: dy / d };
+            Object.assign(joystickRef.current, v);
+            setStick(v);
+          }}
+          onLostPointerCapture={(e) => {
+            if (joystickRef.current.pointerId === e.pointerId) {
+              joystickRef.current = { pointerId: -1, x: 0, y: 0 };
+              setStick({ x: 0, y: 0 });
+            }
+          }}
+        >
+          <div className="pointer-events-none h-11 w-11 rounded-full border border-white/60 bg-white/25"
+            style={{ transform: `translate(${stick.x * 38}px, ${stick.y * 38}px)` }} />
+        </div>
+      )}
       {/* Faint Transparent Touch/Drag Ring (only visible while dragging on screen) */}
       {dragVisual.active && (
         <div
