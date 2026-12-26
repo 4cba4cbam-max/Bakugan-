@@ -809,39 +809,41 @@ function attachDan3DModelAsync(rig: CharacterModelRig): void {
       rig.bodyPivot.visible = true;
 
       rig.updateAnimation = (moving: boolean, walkCycle: number, nowMs: number, dt: number) => {
-        const blend = 1 - Math.exp(-dt * 10);
+        const blend = 1 - Math.exp(-dt * 9);
         if (moving) {
           const swing = Math.sin(walkCycle);
           const opposite = Math.cos(walkCycle);
           const bounce = Math.abs(opposite);
+          const liftL = Math.max(0, opposite);
+          const liftR = Math.max(0, -opposite);
 
           // A softer, more grounded run cycle: hips, chest and head counter-balance
           // instead of moving as one rigid block.
-          hips.position.y += (hipsBaseY + bounce * 2.1 * s - hips.position.y) * blend;
+          hips.position.y += (hipsBaseY + bounce * 1.5 * s - hips.position.y) * blend;
           hips.rotation.y += (swing * 0.055 - hips.rotation.y) * blend;
           hips.rotation.z += (opposite * 0.025 - hips.rotation.z) * blend;
-          chest.rotation.x += (0.055 + bounce * 0.018 - chest.rotation.x) * blend;
+          chest.rotation.x += (0.075 + bounce * 0.012 - chest.rotation.x) * blend;
           chest.rotation.y += (-swing * 0.075 - chest.rotation.y) * blend;
           chest.rotation.z += (-opposite * 0.018 - chest.rotation.z) * blend;
           head.rotation.x += (-0.035 - head.rotation.x) * blend;
           head.rotation.y += (-swing * 0.025 - head.rotation.y) * blend;
 
           // Legs: -x rotates thigh forward (+Z), +x bends knee backward (-Z)
-          const targetThighL = swing * 0.58;
-          const targetThighR = -swing * 0.58;
-          const targetShinL = Math.max(0.04, -swing * 0.72 + 0.22);
-          const targetShinR = Math.max(0.04, swing * 0.72 + 0.22);
+          const targetThighL = swing * 0.62 - liftL * 0.12;
+          const targetThighR = -swing * 0.62 - liftR * 0.12;
+          const targetShinL = 0.06 + liftL * 0.48;
+          const targetShinR = 0.06 + liftR * 0.48;
 
           thighL.rotation.x += (targetThighL - thighL.rotation.x) * blend;
           thighR.rotation.x += (targetThighR - thighR.rotation.x) * blend;
           shinL.rotation.x += (targetShinL - shinL.rotation.x) * blend;
           shinR.rotation.x += (targetShinR - shinR.rotation.x) * blend;
-          footL.rotation.x += (-targetShinL * 0.35 - footL.rotation.x) * blend;
-          footR.rotation.x += (-targetShinR * 0.35 - footR.rotation.x) * blend;
+          footL.rotation.x += (-targetShinL * 0.35 - swing * 0.12 - footL.rotation.x) * blend;
+          footR.rotation.x += (-targetShinR * 0.35 + swing * 0.12 - footR.rotation.x) * blend;
 
           // Arms swing opposite to legs
-          upperArmL.rotation.x += (0.2 + swing * 0.46 - upperArmL.rotation.x) * blend;
-          upperArmR.rotation.x += (0.2 - swing * 0.46 - upperArmR.rotation.x) * blend;
+          upperArmL.rotation.x += (0.2 - swing * 0.42 - upperArmL.rotation.x) * blend;
+          upperArmR.rotation.x += (0.2 + swing * 0.42 - upperArmR.rotation.x) * blend;
           upperArmL.rotation.y += (0.18 + opposite * 0.035 - upperArmL.rotation.y) * blend;
           upperArmR.rotation.y += (-0.18 - opposite * 0.035 - upperArmR.rotation.y) * blend;
           upperArmL.rotation.z += (1.02 - upperArmL.rotation.z) * blend;
