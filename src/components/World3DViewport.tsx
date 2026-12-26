@@ -548,14 +548,16 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           rayHit.z = clampedTap.z;
           if (realm.reservedCenterZone) {
             const minR = realm.reservedCenterZone.radius + 0.65;
-            const dZone = Math.hypot(rayHit.x, rayHit.z);
+            const cx = threeCtxRef.current?.hydranoidChamber?.group.position.x ?? 0;
+            const cz = threeCtxRef.current?.hydranoidChamber?.group.position.z ?? 0;
+            const dZone = Math.hypot(rayHit.x - cx, rayHit.z - cz);
             if (dZone < minR) {
               if (dZone > 0.001) {
-                rayHit.x = (rayHit.x / dZone) * minR;
-                rayHit.z = (rayHit.z / dZone) * minR;
+                rayHit.x = cx + ((rayHit.x - cx) / dZone) * minR;
+                rayHit.z = cz + ((rayHit.z - cz) / dZone) * minR;
               } else {
-                rayHit.x = 0;
-                rayHit.z = minR;
+                rayHit.x = cx;
+                rayHit.z = cz + minR;
               }
             }
           }
@@ -751,14 +753,16 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
         // Prevent entering reserved inaccessible center area (Place X)
         if (realm.reservedCenterZone) {
           const minR = realm.reservedCenterZone.radius + 0.45;
-          const dZone = Math.hypot(nextX, nextZ);
+          const cx = ctx.hydranoidChamber?.group.position.x ?? 0;
+          const cz = ctx.hydranoidChamber?.group.position.z ?? 0;
+          const dZone = Math.hypot(nextX - cx, nextZ - cz);
           if (dZone < minR) {
             if (dZone > 0.001) {
-              nextX = (nextX / dZone) * minR;
-              nextZ = (nextZ / dZone) * minR;
+              nextX = cx + ((nextX - cx) / dZone) * minR;
+              nextZ = cz + ((nextZ - cz) / dZone) * minR;
             } else {
-              nextX = 0;
-              nextZ = minR;
+              nextX = cx;
+              nextZ = cz + minR;
             }
           }
         }
@@ -1072,7 +1076,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       }
 
       // Check Center Monument / Place X proximity in Lobby (triggers Solo / Play with Friend launcher)
-      const centerDist = Math.hypot(ps.x, ps.z);
+      const centerDist = Math.hypot(ps.x - (ctx.hydranoidChamber?.group.position.x ?? 0), ps.z - (ctx.hydranoidChamber?.group.position.z ?? 0));
       const hasCenterFeature = Boolean(realm.centerpieceModel || realm.reservedCenterZone);
       const zoneR = realm.reservedCenterZone?.radius ?? 8.2;
       const centerEnterDist = realm.centerpieceModel ? 12.2 : zoneR + 3.3;
@@ -1819,6 +1823,47 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
         }
         ctx.worldColliderMeshes = colliders;
         ctx.realmGroup.add(model);
+
+        // Locate a clear street-level plaza for the glass containment chamber.
+        if (realm.id === 'lobby' && ctx.hydranoidChamber && realm.reservedCenterZone) {
+          const chamber = ctx.hydranoidChamber.group;
+          const radius = realm.reservedCenterZone.radius + 1;
+          const ray = new THREE.Raycaster();
+          const down = new THREE.Vector3(0, -1, 0);
+          const bounds = new THREE.Box3().setFromObject(model);
+          const top = Math.max(12, bounds.max.y + 2);
+          let best: { x: number; y: number; z: number } | null = null;
+          let bestScore = Infinity;
+          for (let x = bounds.min.x + radius; x <= bounds.max.x - radius; x += 4) {
+            for (let z = bounds.min.z + radius; z <= bounds.max.z - radius; z += 4) {
+              const score = Math.hypot(x - realm.spawnX, z - realm.spawnZ);
+              if (score >= bestScore) continue;
+              let floor: number | null = null;
+              let clear = true;
+              for (let k = 0; k < 9; k++) {
+                const angle = (k - 1) * Math.PI / 4;
+                const sx = x + (k ? Math.cos(angle) * radius : 0);
+                const sz = z + (k ? Math.sin(angle) * radius : 0);
+                ray.set(new THREE.Vector3(sx, top, sz), down);
+                ray.far = top + 2;
+                const hit = ray.intersectObjects(colliders, false)[0];
+                if (!hit || hit.point.y < -1.5 || hit.point.y > 1.5 ||
+                    (floor !== null && Math.abs(hit.point.y - floor) > 0.45)) {
+                  clear = false; break;
+                }
+                if (floor === null) floor = hit.point.y;
+              }
+              if (clear && floor !== null) {
+                best = { x, y: floor + 0.04, z };
+                bestScore = score;
+              }
+            }
+          }
+          if (best) {
+            chamber.position.set(best.x, best.y, best.z);
+            ctx.centerZoneRing?.position.set(best.x, best.y + 0.05, best.z);
+          }
+        }
 
         // Ground player, portals, NPCs, props, and collectibles cleanly onto the loaded surface
         const ps = playerStateRef.current;
