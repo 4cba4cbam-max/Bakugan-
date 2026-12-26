@@ -877,7 +877,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       ctx.localRig.group.position.set(ps.x, ps.y, ps.z);
       ctx.localRig.group.rotation.y = ps.facing;
       if (ctx.localRig.updateAnimation) {
-        ctx.localRig.updateAnimation(isMoving, ps.walkCycle, now, dt);
+        ctx.localRig.updateAnimation(isMoving, ps.walkCycle, now, dt, running);
       } else if (isMoving) {
         const swing = Math.sin(ps.walkCycle) * 0.62;
         ctx.localRig.leftLeg.rotation.x = swing;
