@@ -950,6 +950,32 @@ export function createPortal3DMesh(portal: PortalDef): {
   group.rotation.y = portal.rotationY;
   group.scale.setScalar(0.92);
 
+  if (portal.targetWorldId === 'hidden') {
+    // A flat, walk-through time rift, not an upright doorway.
+    const vortex = new THREE.Mesh(
+      new THREE.CircleGeometry(2.05, 48),
+      new THREE.MeshBasicMaterial({
+        map: createPortalVortexTexture(portal.color),
+        transparent: true, opacity: 0.94, side: THREE.DoubleSide,
+        depthWrite: false, blending: THREE.AdditiveBlending,
+      }),
+    );
+    vortex.rotation.x = -Math.PI / 2;
+    vortex.position.y = 0.08;
+    group.add(vortex);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(2.02, 0.055, 8, 48),
+      new THREE.MeshBasicMaterial({ color: portal.color, transparent: true, opacity: 0.8 }),
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.09;
+    group.add(ring);
+    const light = new THREE.PointLight(portal.color, 2.2, 7, 2);
+    light.position.set(0, 0.65, 0);
+    group.add(light);
+    return { group, vortex, ring };
+  }
+
   const stoneMat = new THREE.MeshStandardMaterial({
     color: 0x1e293b,
     roughness: 0.55,
