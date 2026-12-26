@@ -1910,17 +1910,11 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           ctx.worldMixers.push(mixer);
         }
 
-        if (!ctx.isSoftwareGl) {
-          ctx.renderer.compile(ctx.scene, ctx.camera);
-        }
+        // Do not block entry on a synchronous full-scene shader compile.
+        // The renderer compiles materials on demand during the first frames.
         setModelProgress(100);
-        void preloadDanTemplate()
-          .catch(() => undefined)
-          .finally(() => {
-            if (loadEpoch === worldLoadEpochRef.current) {
-              setModelLoading(false);
-            }
-          });
+        setModelLoading(false);
+        void preloadDanTemplate().catch(() => undefined);
       };
 
       if (isObjModel) {
@@ -2254,7 +2248,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       {/* Fullscreen Opaque Loading Veil while 3D City + Dan Model load (prevents flashing empty/old visuals) */}
       {modelLoading && (
         <div dir="rtl" className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/90 text-white">
-          <div className="relative flex h-36 w-36 items-center justify-center">
+          <div className="relative flex h-20 w-20 items-center justify-center">
             <svg viewBox="0 0 120 120" className="absolute inset-0 h-full w-full" aria-hidden="true">
               <circle cx="60" cy="60" r="54" fill="none" stroke="white" strokeOpacity=".16" strokeWidth="3" />
               <circle cx="60" cy="60" r="54" fill="none" stroke="white" strokeOpacity=".85" strokeWidth="3" strokeDasharray={`${(modelProgress ?? 12) * 3.393} 339.3`} transform="rotate(-90 60 60)" />
@@ -2262,7 +2256,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
                 <path d="M60 13 L79 32 68 42 60 34 52 42 41 32 Z M17 45 L40 35 49 48 37 56 42 69 25 65 Z M103 45 L80 35 71 48 83 56 78 69 95 65 Z M30 78 L44 70 54 80 60 75 66 80 76 70 90 78 74 96 46 96 Z" />
               </g>
             </svg>
-            <span className="relative font-mono text-xl font-bold text-white">{modelProgress !== null ? `${Math.round(modelProgress)}%` : '…'}</span>
+            <span className="relative font-mono text-xs font-bold text-white">{modelProgress !== null ? `${Math.round(modelProgress)}%` : '…'}</span>
           </div>
           <div className="mt-4 text-sm text-white/80">جاري تحميل المدينة</div>
         </div>
