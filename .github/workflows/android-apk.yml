@@ -3,7 +3,7 @@ name: Build BAKUGAN Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, development-city]
 
 permissions:
   contents: read
