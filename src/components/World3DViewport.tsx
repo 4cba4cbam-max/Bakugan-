@@ -68,6 +68,7 @@ function clampToRealmBounds(
 }
 
 interface World3DViewportProps {
+  graphicsQuality?: 'low' | 'high';
   worldId: WorldId;
   characterId: CharacterId;
   username: string;
@@ -144,6 +145,7 @@ function disposeObject3D(root: THREE.Object3D) {
 
 export const World3DViewport: React.FC<World3DViewportProps> = ({
   worldId,
+  graphicsQuality = 'high',
   characterId,
   username,
   spawnPos,
@@ -317,7 +319,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     });
     // A little more internal resolution noticeably sharpens character edges and textures
     // without forcing a full 2x render on mid-range Android GPUs.
-    const pixelRatioLimit = isMobilePerformanceMode ? 1.5 : 1.6;
+    const pixelRatioLimit = graphicsQuality === 'low' ? 1 : (isMobilePerformanceMode ? 1.5 : 1.6);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, pixelRatioLimit));
     renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -355,7 +357,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     keyLight.position.set(22, 34, 18);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
-      keyLight.shadow.mapSize.set(isMobilePerformanceMode ? 1024 : 1536, isMobilePerformanceMode ? 1024 : 1536);
+      const shadowSize = graphicsQuality === 'low' ? 512 : (isMobilePerformanceMode ? 1024 : 1536);
+      keyLight.shadow.mapSize.set(shadowSize, shadowSize);
       keyLight.shadow.camera.near = 2;
       keyLight.shadow.camera.far = 140;
       const d = isMobilePerformanceMode ? 14 : 32;
@@ -1309,7 +1312,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       }
       threeCtxRef.current = null;
     };
-  }, []);
+  }, [graphicsQuality]);
 
   // Keep refs of current worldId and characterId for the tick loop
   const worldIdRef = useRef<WorldId>(worldId);
