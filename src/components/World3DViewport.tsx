@@ -1062,6 +1062,19 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           if (dist < triggerDist) {
             ps.portalCooldownUntil = Date.now() + 1800;
             ps.tapTarget = null;
+            if (portal.targetWorldId === 'hidden' && mountRef.current) {
+              // Brief screen disturbance as the player falls through the rift.
+              mountRef.current.animate(
+                [
+                  { transform: 'translate(0, 0)', filter: 'brightness(1)' },
+                  { transform: 'translate(-5px, 3px)', filter: 'brightness(1.5)' },
+                  { transform: 'translate(5px, -3px)', filter: 'brightness(0.8)' },
+                  { transform: 'translate(-3px, -2px)', filter: 'brightness(1.3)' },
+                  { transform: 'translate(0, 0)', filter: 'brightness(1)' },
+                ],
+                { duration: 480, easing: 'ease-out' }
+              );
+            }
             callbacksRef.current.onEnterPortal(portal);
             break;
           }
@@ -1159,22 +1172,6 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           if (sx < -80 || sx > w + 80 || sy < -60 || sy > h + 60) return null;
           return { x: sx, y: sy };
         };
-
-        for (const pEntry of ctx.portals) {
-          const p = pEntry.def;
-          const portalScale = pEntry.group.scale.y || 1;
-          const pt = projectToScreen(p.x, pEntry.group.position.y + 4.95 * portalScale, p.z);
-          if (pt) {
-            nextLabels.push({
-              key: `portal_${p.id}`,
-              x: pt.x,
-              y: pt.y,
-              text: p.labelAr,
-              subtext: p.subtitleAr,
-              tone: 'portal',
-            });
-          }
-        }
 
         for (const nEntry of ctx.npcs) {
           const npc = nEntry.def;
