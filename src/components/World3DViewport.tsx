@@ -169,6 +169,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     REALMS[worldId]?.worldModelUrl ? 0 : null
   );
   const [modelError, setModelError] = useState(false);
+  const [worldLoadDetail, setWorldLoadDetail] = useState('');
   const [reloadNonce, setReloadNonce] = useState(0);
   const [dragVisual, setDragVisual] = useState<{
     active: boolean;
@@ -1716,7 +1717,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
             if (!ctx.isSoftwareGl && !isSky) {
               mesh.receiveShadow = !ctx.isSoftwareGl;
-              mesh.castShadow = !isSand && !isBakedCity && !isMobilePerformanceMode;
+              mesh.castShadow = !isSand && (!isMobilePerformanceMode || isBakedCity);
             }
 
             if (isSky) {
@@ -1983,6 +1984,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
             (err) => {
               if (loadEpoch !== worldLoadEpochRef.current) return;
               console.error('Failed to load world GLB:', url, err);
+              const detail = err instanceof Error ? err.message : String((err as { type?: string })?.type ?? err);
+              setWorldLoadDetail(detail.slice(0, 180));
               if (attempt < 1) {
                 // Retry the same local asset URL without cache-busting the city model.
                 startLoad(baseModelUrl, attempt + 1);
@@ -2273,7 +2276,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           dir="rtl"
           className="fixed bottom-6 left-5 z-30 flex items-center gap-2.5 rounded-xl border border-rose-400/50 bg-slate-950/95 px-3.5 py-2 text-xs font-semibold text-rose-200 shadow-xl"
         >
-          <span>تعذر تحميل مجسم العالم</span>
+          <span>تعذر تحميل مجسم العالم{worldLoadDetail ? ` — ${worldLoadDetail}` : ''}</span>
           <button
             type="button"
             onClick={() => setReloadNonce((n) => n + 1)}
