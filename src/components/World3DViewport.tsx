@@ -314,7 +314,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     });
     // A little more internal resolution noticeably sharpens character edges and textures
     // without forcing a full 2x render on mid-range Android GPUs.
-    const pixelRatioLimit = isMobilePerformanceMode ? 1.7 : 2;
+    const pixelRatioLimit = isMobilePerformanceMode ? 1.25 : 1.6;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, pixelRatioLimit));
     renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -1955,7 +1955,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       {/* 2D Projected Labels (Hidden while world model loads so nothing floats over the veil) */}
       {!modelLoading && (
         <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
-          {labels.map((lbl) => {
+          {labels.filter((lbl) => lbl.key !== 'local_name').map((lbl) => {
             if (lbl.tone === 'portal') {
               return (
                 <div
@@ -2036,7 +2036,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       )}
 
       {/* Subtle Quest Compass Direction Indicator when tracking a quest */}
-      {!modelLoading && guideAngleDeg !== null && (
+      {false && !modelLoading && guideAngleDeg !== null && (
         <div
           dir="rtl"
           className="pointer-events-none fixed bottom-6 right-5 z-20 flex items-center gap-2 rounded-xl border border-amber-400/35 bg-slate-950/80 px-3 py-1.5 text-xs text-amber-200"
