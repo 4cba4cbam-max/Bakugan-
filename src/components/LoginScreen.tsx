@@ -1,7 +1,5 @@
 import React, { useState } from 'react';
 import { Flame, Shield, UserCheck } from 'lucide-react';
-import CharacterCustomizer, { type CharacterConfig } from './CharacterCustomizer';
-import './character-customizer.css';
 import { CharacterId } from '../types/game';
 
 interface LoginScreenProps {
@@ -20,17 +18,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [username, setUsername] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  const [appearance, setAppearance] = useState<CharacterConfig>(() => {
-    try {
-      const saved = localStorage.getItem('bakugan.character.v1');
-      return saved ? JSON.parse(saved) as CharacterConfig : { gender: 'male', hairColor: '#20242e', outfitColor: '#d83a32', mask: 'none' };
-    } catch { return { gender: 'male', hairColor: '#20242e', outfitColor: '#d83a32', mask: 'none' }; }
-  });
-  const persistAppearance = (next: CharacterConfig) => {
-    setAppearance(next);
-    localStorage.setItem('bakugan.character.v1', JSON.stringify(next));
-  };
-
   const validateUsername = (): string | null => {
     const trimmed = username.trim();
     if (trimmed.length < 2) {
@@ -47,12 +34,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
   const handleGoogle = () => {
     const valid = validateUsername();
-    if (valid) { localStorage.setItem('bakugan.character.v1', JSON.stringify(appearance)); onGoogleLogin(valid, 'dan_kuso'); }
+    if (valid) { onGoogleLogin(valid, 'dan_kuso'); }
   };
 
   const handleGuest = () => {
     const valid = validateUsername();
-    if (valid) { localStorage.setItem('bakugan.character.v1', JSON.stringify(appearance)); onGuestLogin(valid, 'dan_kuso'); }
+    if (valid) { onGuestLogin(valid, 'dan_kuso'); }
   };
 
   return (
@@ -71,11 +58,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           <h1 className="font-display mt-1 text-xl font-extrabold text-white">
             مدينة فيسترويا · باكوغان
           </h1>
-        </div>
-
-        {/* Player appearance selection */}
-        <div className="mt-4 overflow-hidden rounded-xl border border-cyan-400/25">
-          <CharacterCustomizer initialValue={appearance} onConfirm={persistAppearance} />
         </div>
 
         {/* Username & Login Actions */}
