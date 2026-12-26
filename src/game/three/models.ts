@@ -952,27 +952,29 @@ export function createPortal3DMesh(portal: PortalDef): {
 
   if (portal.targetWorldId === 'hidden') {
     // A flat, walk-through time rift, not an upright doorway.
-    const vortex = new THREE.Mesh(
-      new THREE.CircleGeometry(2.05, 48),
-      new THREE.MeshBasicMaterial({
-        map: createPortalVortexTexture(portal.color),
-        transparent: true, opacity: 0.94, side: THREE.DoubleSide,
-        depthWrite: false, blending: THREE.AdditiveBlending,
-      }),
-    );
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+    // Jagged black fissure with branching cracks, painted on the ground.
+    const polygon = (pts: number[][], fill: string) => {
+      ctx.beginPath();
+      pts.forEach(([x,y], i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+      ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+    };
+    polygon([[18,151],[64,122],[86,127],[111,95],[130,111],[158,77],[172,94],[236,60],[193,113],[170,115],[143,151],[122,139],[94,166],[72,151]], '#000000');
+    polygon([[80,130],[52,91],[91,119],[108,121]], '#09090c');
+    polygon([[135,137],[161,177],[150,143],[167,137]], '#050508');
+    polygon([[164,94],[152,48],[177,87]], '#08080c');
+    const tex = new THREE.CanvasTexture(canvas);
+    const vortex = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({
+      map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2,
+    }));
     vortex.rotation.x = -Math.PI / 2;
-    vortex.position.y = 0.08;
+    vortex.position.y = 0.07;
     group.add(vortex);
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(2.02, 0.055, 8, 48),
-      new THREE.MeshBasicMaterial({ color: portal.color, transparent: true, opacity: 0.8 }),
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.09;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.01, 0.02, 3), new THREE.MeshBasicMaterial({visible: false}));
     group.add(ring);
-    const light = new THREE.PointLight(portal.color, 2.2, 7, 2);
-    light.position.set(0, 0.65, 0);
-    group.add(light);
     return { group, vortex, ring };
   }
 
