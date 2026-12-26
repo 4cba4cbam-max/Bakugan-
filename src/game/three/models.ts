@@ -809,7 +809,7 @@ function attachDan3DModelAsync(rig: CharacterModelRig): void {
       rig.bodyPivot.visible = true;
 
       rig.updateAnimation = (moving: boolean, walkCycle: number, nowMs: number, dt: number) => {
-        const blend = Math.min(1, dt * 11);
+        const blend = 1 - Math.exp(-dt * 10);
         if (moving) {
           const swing = Math.sin(walkCycle);
           const opposite = Math.cos(walkCycle);
@@ -817,7 +817,7 @@ function attachDan3DModelAsync(rig: CharacterModelRig): void {
 
           // A softer, more grounded run cycle: hips, chest and head counter-balance
           // instead of moving as one rigid block.
-          hips.position.y += (hipsBaseY + bounce * 3.2 * s - hips.position.y) * blend;
+          hips.position.y += (hipsBaseY + bounce * 2.1 * s - hips.position.y) * blend;
           hips.rotation.y += (swing * 0.055 - hips.rotation.y) * blend;
           hips.rotation.z += (opposite * 0.025 - hips.rotation.z) * blend;
           chest.rotation.x += (0.055 + bounce * 0.018 - chest.rotation.x) * blend;
@@ -827,8 +827,8 @@ function attachDan3DModelAsync(rig: CharacterModelRig): void {
           head.rotation.y += (-swing * 0.025 - head.rotation.y) * blend;
 
           // Legs: -x rotates thigh forward (+Z), +x bends knee backward (-Z)
-          const targetThighL = swing * 0.7;
-          const targetThighR = -swing * 0.7;
+          const targetThighL = swing * 0.58;
+          const targetThighR = -swing * 0.58;
           const targetShinL = Math.max(0.04, -swing * 0.72 + 0.22);
           const targetShinR = Math.max(0.04, swing * 0.72 + 0.22);
 
@@ -840,8 +840,8 @@ function attachDan3DModelAsync(rig: CharacterModelRig): void {
           footR.rotation.x += (-targetShinR * 0.35 - footR.rotation.x) * blend;
 
           // Arms swing opposite to legs
-          upperArmL.rotation.x += (0.2 + swing * 0.58 - upperArmL.rotation.x) * blend;
-          upperArmR.rotation.x += (0.2 - swing * 0.58 - upperArmR.rotation.x) * blend;
+          upperArmL.rotation.x += (0.2 + swing * 0.46 - upperArmL.rotation.x) * blend;
+          upperArmR.rotation.x += (0.2 - swing * 0.46 - upperArmR.rotation.x) * blend;
           upperArmL.rotation.y += (0.18 + opposite * 0.035 - upperArmL.rotation.y) * blend;
           upperArmR.rotation.y += (-0.18 - opposite * 0.035 - upperArmR.rotation.y) * blend;
           upperArmL.rotation.z += (1.02 - upperArmL.rotation.z) * blend;
