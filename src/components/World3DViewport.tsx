@@ -316,7 +316,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     });
     // A little more internal resolution noticeably sharpens character edges and textures
     // without forcing a full 2x render on mid-range Android GPUs.
-    const pixelRatioLimit = isMobilePerformanceMode ? 1.1 : 1.6;
+    const pixelRatioLimit = isMobilePerformanceMode ? 1.5 : 1.6;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, pixelRatioLimit));
     renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     renderer.shadowMap.enabled = !isSoftwareGl && !isMobilePerformanceMode;
@@ -1984,8 +1984,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
               if (loadEpoch !== worldLoadEpochRef.current) return;
               console.error('Failed to load world GLB:', url, err);
               if (attempt < 1) {
-                const sep = baseModelUrl.includes('?') ? '&' : '?';
-                startLoad(`${baseModelUrl}${sep}t=${Date.now()}`, attempt + 1);
+                // Retry the same local asset URL without cache-busting the city model.
+                startLoad(baseModelUrl, attempt + 1);
               } else {
                 setModelLoading(false);
                 setModelError(true);
