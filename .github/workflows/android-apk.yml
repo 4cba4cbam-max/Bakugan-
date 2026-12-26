@@ -21,6 +21,35 @@ jobs:
         uses: actions/checkout@v4
         with:
           lfs: true
+      - name: Inspect Toronto GLB object names
+        run: |
+          python3 - <<'PY'
+          import json, struct, collections
+          from pathlib import Path
+          p = Path("public/models/world/downtown_toronto_yonge_and_dundas.glb")
+          with p.open("rb") as f:
+              magic, version, size = struct.unpack("<4sII", f.read(12))
+              if magic != b"glTF" or version != 2:
+                  raise SystemExit("Not a GLB 2 file")
+              length, kind = struct.unpack("<II", f.read(8))
+              if kind != 0x4E4F534A:
+                  raise SystemExit("Missing JSON chunk")
+              data = json.loads(f.read(length))
+          nodes = data.get("nodes", [])
+          meshes = data.get("meshes", [])
+          print("GLB bytes:", size, "nodes:", len(nodes), "meshes:", len(meshes))
+          terms = ("car", "vehicle", "truck", "bus", "taxi", "van", "auto", "sedan", "suv", "jeep", "motor", "parking")
+          for i, node in enumerate(nodes):
+              name = node.get("name", "")
+              mi = node.get("mesh")
+              mesh = meshes[mi] if mi is not None else {}
+              mname = mesh.get("name", "")
+              if any(t in (name + " " + mname).lower() for t in terms):
+                  print("CANDIDATE", i, repr(name), "mesh", mi, repr(mname), "children", node.get("children", []))
+          print("=== Mesh names (first 250) ===")
+          for i, mesh in enumerate(meshes[:250]):
+              print(i, repr(mesh.get("name", "")), "primitives", len(mesh.get("primitives", [])))
+          PY
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
