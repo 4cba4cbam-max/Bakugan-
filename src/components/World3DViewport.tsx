@@ -254,8 +254,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       playerStateRef.current.portalCooldownUntil = Date.now() + 1600;
       if (threeCtxRef.current) {
         const isIndoor = Boolean(realm?.worldModelUrl?.toLowerCase().endsWith('.obj'));
-        const camD = realm?.indoorCamera?.dist ?? (isIndoor ? 5.3 : 12.2);
-        const camH = realm?.indoorCamera?.height ?? (isIndoor ? 2.5 : 5.8);
+        const camD = realm?.indoorCamera?.dist ?? (isIndoor ? 4.5 : 5.8);
+        const camH = realm?.indoorCamera?.height ?? (isIndoor ? 2.5 : 2.9);
         threeCtxRef.current.cameraYaw = 0;
         threeCtxRef.current.cameraPitch = 0;
         threeCtxRef.current.lastManualOrbitAt = 0;
@@ -390,7 +390,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     tapRing.visible = false;
     scene.add(tapRing);
 
-    camera.position.set(playerStateRef.current.x, 5.8, playerStateRef.current.z + 12.2);
+    camera.position.set(playerStateRef.current.x, 2.9, playerStateRef.current.z + 5.8);
     camera.lookAt(playerStateRef.current.x, 1.55, playerStateRef.current.z - 1.1);
 
     threeCtxRef.current = {
@@ -481,7 +481,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
         dragState.lastOrbitX = e.clientX;
         if (threeCtxRef.current) {
           threeCtxRef.current.cameraYaw -= dx * 0.006;
-          threeCtxRef.current.cameraPitch = Math.max(-1.2, Math.min(1.2, threeCtxRef.current.cameraPitch + (e.clientY - dragState.cy) * 0.005));
+          threeCtxRef.current.cameraPitch = Math.max(-0.55, Math.min(0.65, threeCtxRef.current.cameraPitch + (e.clientY - dragState.cy) * 0.005));
           dragState.cy = e.clientY;
           threeCtxRef.current.lastManualOrbitAt = performance.now();
         }
