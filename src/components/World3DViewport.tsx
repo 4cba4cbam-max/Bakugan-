@@ -1706,6 +1706,52 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           disposeObject3D(fallbackSkirt);
         }
 
+        // The city model, not the old narrow hub corridors, defines the lobby extent.
+        if (realm.id === 'lobby') {
+          const bounds = new THREE.Box3().setFromObject(model);
+          if (!bounds.isEmpty()) {
+            const inset = 2;
+            if (bounds.max.x - bounds.min.x > inset * 2 && bounds.max.z - bounds.min.z > inset * 2) {
+              realm.roomBoundsZones = [{
+                minX: bounds.min.x + inset, maxX: bounds.max.x - inset,
+                minZ: bounds.min.z + inset, maxZ: bounds.max.z - inset,
+              }];
+            }
+            // Find a nearby street-level spawn with room for the character.
+            // Reject locations under roofs and inside building footprints.
+            const ps = playerStateRef.current;
+            const originX = ps.x, originZ = ps.z;
+            const top = Math.max(10, bounds.max.y + 2);
+            const ray = new THREE.Raycaster();
+            const down = new THREE.Vector3(0, -1, 0);
+            const offsets = [[0, 0], [0.75, 0], [-0.75, 0], [0, 0.75], [0, -0.75]];
+            const isClear = (x: number, z: number) => {
+              if (realm.reservedCenterZone && Math.hypot(x, z) < realm.reservedCenterZone.radius + 1) return false;
+              for (const [dx, dz] of offsets) {
+                ray.set(new THREE.Vector3(x + dx, top, z + dz), down);
+                ray.far = top + 3;
+                const hits = ray.intersectObjects(colliders, false);
+                if (!hits.length || hits[0].point.y > 1.5 || hits[0].point.y < -1.5) return false;
+              }
+              return true;
+            };
+            let found = false;
+            for (let radius = 0; radius <= 30 && !found; radius += 2) {
+              const count = radius === 0 ? 1 : 12;
+              for (let i = 0; i < count; i++) {
+                const angle = i * Math.PI * 2 / count;
+                const candidate = clampToRealmBounds(originX + Math.cos(angle) * radius, originZ + Math.sin(angle) * radius, realm);
+                if (isClear(candidate.x, candidate.z)) {
+                  ps.x = candidate.x;
+                  ps.z = candidate.z;
+                  ps.tapTarget = null;
+                  found = true;
+                  break;
+                }
+              }
+            }
+          }
+        }
         ctx.worldColliderMeshes = colliders;
         ctx.realmGroup.add(model);
 
