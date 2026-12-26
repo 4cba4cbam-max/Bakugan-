@@ -1610,6 +1610,30 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           });
         } else {
           const isBakedCity = realm.id === 'lobby';
+          // Tile a subtle asphalt grain on untextured, flat street surfaces.
+          let asphalt: THREE.DataTexture | null = null;
+          const getAsphalt = () => {
+            if (asphalt) return asphalt;
+            const size = 128;
+            const pixels = new Uint8Array(size * size * 4);
+            let seed = 71;
+            for (let i = 0; i < size * size; i++) {
+              seed = (seed * 1664525 + 1013904223) >>> 0;
+              const v = 69 + ((seed >>> 24) % 29);
+              pixels[i * 4] = v;
+              pixels[i * 4 + 1] = v + 3;
+              pixels[i * 4 + 2] = v + 8;
+              pixels[i * 4 + 3] = 255;
+            }
+            asphalt = new THREE.DataTexture(pixels, size, size, THREE.RGBAFormat);
+            asphalt.colorSpace = THREE.SRGBColorSpace;
+            asphalt.wrapS = asphalt.wrapT = THREE.RepeatWrapping;
+            asphalt.magFilter = THREE.LinearFilter;
+            asphalt.minFilter = THREE.LinearMipmapLinearFilter;
+            asphalt.generateMipmaps = true;
+            asphalt.needsUpdate = true;
+            return asphalt;
+          };
           model.traverse((obj) => {
             const mesh = obj as THREE.Mesh;
             if (!mesh.isMesh) return;
@@ -1625,6 +1649,38 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
             if (isSky) {
               mesh.renderOrder = -10;
+            }
+            // Some exported city ground meshes have no usable albedo.
+            // Only replace flat, street-level, untextured surfaces, not buildings.
+            if (isBakedCity && mesh.geometry) {
+              const bounds = new THREE.Box3().setFromObject(mesh);
+              const extent = bounds.getSize(new THREE.Vector3());
+              const raw = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+              const flatGround = extent.x > 3 && extent.z > 3 && extent.y < 0.65
+                && bounds.min.y > -1.5 && bounds.max.y < 1.5;
+              if (flatGround && raw.every(m => m && !(m as THREE.MeshStandardMaterial).map)) {
+                const geom = mesh.geometry.clone();
+                const pos = geom.getAttribute('position');
+                if (pos) {
+                  const uv = new Float32Array(pos.count * 2);
+                  const point = new THREE.Vector3();
+                  for (let i = 0; i < pos.count; i++) {
+                    point.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+                    uv[i * 2] = point.x / 4;
+                    uv[i * 2 + 1] = point.z / 4;
+                  }
+                  geom.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+                  mesh.geometry = geom;
+                  const sidewalk = /sidewalk|pavement|walkway|concrete|curb/.test(upperName);
+                  const surface = new THREE.MeshStandardMaterial({
+                    color: sidewalk ? 0xb7b8ba : 0xffffff,
+                    map: sidewalk ? null : getAsphalt(),
+                    roughness: 0.94,
+                    side: THREE.DoubleSide,
+                  });
+                  mesh.material = surface;
+                }
+              }
             }
             const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
             for (const mat of mats) {
