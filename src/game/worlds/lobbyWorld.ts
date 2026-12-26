@@ -44,7 +44,7 @@ export const LOBBY_REALM: RealmDefinition = {
   spawnX: 1.5,
   spawnZ: 10.6,
   particleColor: 0xfbbf24,
-  worldModelUrl: '/models/world/downtown_toronto_yonge_and_dundas.glb',
+  worldModelUrl: '/models/world/downtown_toronto_yonge_and_dundas.glb?v=206a3343',
   worldModelScale: 1.0,
   worldModelOffset: { x: 0, y: 0, z: 209 },
   hideBorderRing: true,
