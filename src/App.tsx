@@ -59,6 +59,8 @@ import {
   WorldCollectibleDef,
   WorldId,
 } from './types/game';
+import { auth } from './firebase';
+import { onAuthStateChanged } from 'firebase/auth';
 import { soundEngine } from './utils/sound';
 
 function computeLevelFromXp(xp: number): number {
@@ -66,6 +68,11 @@ function computeLevelFromXp(xp: number): number {
 }
 
 export default function App() {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
+  const [quality, setQuality] = useState<'low' | 'high'>(() => {
+    try { return localStorage.getItem('bak-quality') === 'low' ? 'low' : 'high'; } catch { return 'high'; }
+  });
   const [openingVisible, setOpeningVisible] = useState(true);
   const finishOpening = useCallback(() => setOpeningVisible(false), []);
   const [authLoading, setAuthLoading] = useState(false);
@@ -173,6 +180,7 @@ export default function App() {
             posX: REALMS.lobby.spawnX,
             posZ: REALMS.lobby.spawnZ,
           };
+    try { localStorage.setItem('bak-session-v1', JSON.stringify({ ...session, profile: normalizedProfile })); } catch { /* storage unavailable */ }
     setMode(session.mode);
     setProfile(normalizedProfile);
     setSave(session.save);
@@ -190,6 +198,23 @@ export default function App() {
       new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
     );
   }, []);
+
+  useEffect(() => {
+    let live = true;
+    const unsub = onAuthStateChanged(auth, (user) => {
+      if (!live) return;
+      try {
+        const raw = localStorage.getItem('bak-session-v1');
+        if (!raw) return;
+        const session = JSON.parse(raw) as LoadedSession;
+        if (!session.profile?.uid || !session.save) return;
+        if (session.mode === 'firebase' && user?.uid !== session.profile.uid) return;
+        if (session.mode !== 'firebase' && session.mode !== 'server_guest') return;
+        applySession(session);
+      } catch { /* invalid or unavailable local cache */ }
+    });
+    return () => { live = false; unsub(); };
+  }, [applySession]);
 
   const handleGoogleLogin = async (username: string, characterId: CharacterId) => {
     setAuthLoading(true);
@@ -227,6 +252,7 @@ export default function App() {
   const commitSaveNow = useCallback(
     async (nextProfile: PlayerProfile, nextSave: PlayerSave) => {
       dirtyRef.current = false;
+      try { localStorage.setItem('bak-session-v1', JSON.stringify({ mode: modeRef.current, profile: nextProfile, save: nextSave })); } catch { /* storage unavailable */ }
       await autoSaveProgress(modeRef.current, nextProfile, nextSave);
       setLastSavedAt(
         new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
@@ -1141,7 +1167,9 @@ export default function App() {
   const handleLogout = async () => {
     if (!profile || !save) return;
     await commitSaveNow(profile, save);
+    try { localStorage.removeItem('bak-session-v1'); } catch { /* storage unavailable */ }
     await logoutSession(mode, profile.uid);
+    setSettingsOpen(false);
     wsRef.current?.close();
     setActiveArenaSession(null);
     setArenaResultModal(null);
@@ -1181,7 +1209,26 @@ export default function App() {
     <ErrorBoundary>
       <div dir="rtl" className="relative h-screen w-screen overflow-hidden bg-slate-950">
         {/* Full-screen 3D World Viewport — Zero movement buttons */}
+        <div className="fixed top-3 left-3 z-40 flex gap-2" dir="rtl">
+          <button className="rounded-xl bg-slate-900/90 px-3 py-2 text-white" onClick={() => setSettingsOpen(true)}>⚙ الإعدادات</button>
+          <button className="rounded-xl bg-amber-600 px-3 py-2 text-white" onClick={() => setShopOpen(true)}>المتجر · {profile.coins} 🪙</button>
+        </div>
+        {settingsOpen && <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+          <div className="rounded-2xl bg-slate-900 p-5 text-white space-y-3">
+            <h2>الإعدادات</h2><p>جودة الرسومات</p>
+            {(['low','high'] as const).map(q => <button key={q} className="rounded-lg bg-slate-700 px-3 py-2 ml-2" onClick={() => { setQuality(q); try { localStorage.setItem('bak-quality', q); } catch {} }}>{q === 'low' ? 'أداء' : 'عالية'} {quality === q ? '✓' : ''}</button>)}
+            <div><button className="rounded-lg bg-red-700 px-3 py-2" onClick={() => void handleLogout()}>تسجيل الخروج</button></div>
+            <button onClick={() => setSettingsOpen(false)}>إغلاق</button>
+          </div>
+        </div>}
+        {shopOpen && <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+          <div className="rounded-2xl bg-slate-900 p-5 text-white space-y-3">
+            <h2>المتجر</h2><p>رصيد العملات: {profile.coins}</p>
+            <button onClick={() => setShopOpen(false)}>إغلاق</button>
+          </div>
+        </div>}
         <World3DViewport
+          graphicsQuality={quality}
           worldId={profile.worldId}
           characterId={profile.characterId}
           username={profile.username}
