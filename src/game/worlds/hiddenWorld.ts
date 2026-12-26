@@ -20,7 +20,7 @@ export const HIDDEN_REALM: RealmDefinition = {
   spawnX: 0,
   spawnZ: 14,
   particleColor: 0x7dd3fc,
-  worldModelUrl: '/models/world/after_the_rain..._-_vr__sound.glb',
+  worldModelUrl: '/models/world/after_the_rain..._-_vr__sound.glb?v=ed3364a0',
   worldModelScale: 1.0,
   worldModelOffset: { x: 0, y: 0, z: 0 },
   hideBorderRing: true,
