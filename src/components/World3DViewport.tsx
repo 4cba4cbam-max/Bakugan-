@@ -587,6 +587,9 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
     // Pre-allocated math objects for render loop (zero GC churn)
     const camLookAt = new THREE.Vector3();
+    const camDesiredPos = new THREE.Vector3();
+    const camRayOrigin = new THREE.Vector3();
+    const camRayDir = new THREE.Vector3();
     const projVec = new THREE.Vector3();
     const moveRaycaster = new THREE.Raycaster();
     const moveRayOrigin = new THREE.Vector3();
@@ -858,14 +861,52 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
         ctx.tapRing.visible = false;
       }
 
-      // First-person view: keep the local avatar out of the camera.
-      ctx.localRig.group.visible = false;
-      ctx.camera.position.set(ps.x, ps.y + 1.65, ps.z);
-      const pitch = ctx.cameraPitch;
+      ctx.localRig.group.visible = true;
+      // Smoothly swing camera behind hero's movement direction (unless user just manually orbited)
+      if (isMoving && now - ctx.lastManualOrbitAt > 1800) {
+        const desiredYaw = ps.facing + Math.PI;
+        let yawDiff = desiredYaw - ctx.cameraYaw;
+        while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+        while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+        const isTapWalk = Boolean(ps.tapTarget);
+        const followRate = isTapWalk
+          ? 2.8
+          : Math.abs(yawDiff) > 2.55
+            ? 0.55
+            : 2.1;
+        ctx.cameraYaw += yawDiff * (1 - Math.exp(-followRate * dt));
+      }
+
+      // Smooth 3rd-person camera follow + wall occlusion prevention
+      const isIndoorObj = Boolean(realm.worldModelUrl?.toLowerCase().endsWith('.obj'));
+      const camDist = realm.indoorCamera?.dist ?? (isIndoorObj ? 5.3 : 12.2);
+      const camHeight = ps.y + (realm.indoorCamera?.height ?? (isIndoorObj ? 2.5 : 5.8));
+      camDesiredPos.set(
+        ps.x + Math.sin(ctx.cameraYaw) * camDist,
+        camHeight,
+        ps.z + Math.cos(ctx.cameraYaw) * camDist
+      );
+      if (ctx.worldColliderMeshes.length > 0) {
+        camRayOrigin.set(ps.x, ps.y + 1.4, ps.z);
+        camRayDir.subVectors(camDesiredPos, camRayOrigin);
+        const fullCamDist = camRayDir.length();
+        if (fullCamDist > 0.1) {
+          camRayDir.divideScalar(fullCamDist);
+          moveRaycaster.near = 0.3;
+          moveRaycaster.far = fullCamDist;
+          moveRaycaster.set(camRayOrigin, camRayDir);
+          const camHits = moveRaycaster.intersectObjects(ctx.worldColliderMeshes, false);
+          if (camHits.length > 0 && camHits[0].distance > 2.2) {
+            const safeDist = Math.max(2.2, camHits[0].distance - 0.5);
+            camDesiredPos.copy(camRayOrigin).addScaledVector(camRayDir, safeDist);
+          }
+        }
+      }
+      ctx.camera.position.lerp(camDesiredPos, 1 - Math.exp(-8.5 * dt));
       camLookAt.set(
-        ps.x - Math.sin(ctx.cameraYaw) * Math.cos(pitch),
-        ps.y + 1.65 + Math.sin(pitch),
-        ps.z - Math.cos(ctx.cameraYaw) * Math.cos(pitch)
+        ps.x + Math.sin(ps.facing) * 1.1,
+        ps.y + 1.55,
+        ps.z + Math.cos(ps.facing) * 1.1
       );
       ctx.camera.lookAt(camLookAt);
 
