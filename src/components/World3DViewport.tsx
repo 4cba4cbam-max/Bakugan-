@@ -431,6 +431,16 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
     // Input state
     const keysPressed = new Set<string>();
+    const resetMovement = () => {
+      keysPressed.clear();
+      joystickRef.current = { pointerId: -1, x: 0, y: 0 };
+      setStick({ x: 0, y: 0 });
+      playerStateRef.current.tapTarget = null;
+      playerStateRef.current.moving = false;
+    };
+    const resetWhenHidden = () => { if (document.hidden) resetMovement(); };
+    window.addEventListener('blur', resetMovement);
+    document.addEventListener('visibilitychange', resetWhenHidden);
     const dragState = {
       active: false,
       pointerId: -1,
@@ -750,7 +760,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
       const moveLen = Math.hypot(moveX, moveZ);
       const isMoving = moveLen > 0.01;
-      const baseSpeed = 15 * charDef.speedBonus * Math.min(1, moveLen);
+      const running = isMoving && (keysPressed.has('shift') || Math.hypot(stickInput.x, stickInput.y) > 0.88 || Math.hypot(padX, padY) > 0.88);
+      const baseSpeed = 15 * charDef.speedBonus * Math.min(1, moveLen) * (running ? 1.35 : 1);
 
       if (isMoving) {
         const nx = moveX / moveLen;
@@ -854,7 +865,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         ps.facing += diff * Math.min(1, dt * 12);
-        ps.walkCycle += dt * 12;
+        ps.walkCycle += dt * (running ? 16 : 10);
       } else if (ps.y > 0.01 && ctx.worldColliderMeshes.length === 0) {
         ps.y += (0 - ps.y) * Math.min(1, dt * 10);
       }
@@ -914,8 +925,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
       // Smooth 3rd-person camera follow + wall occlusion prevention
       const isIndoorObj = Boolean(realm.worldModelUrl?.toLowerCase().endsWith('.obj'));
-      const camDist = realm.indoorCamera?.dist ?? 1.35;
-      const camHeight = ps.y + (realm.indoorCamera?.height ?? 1.85) + Math.sin(ctx.cameraPitch) * camDist;
+      const camDist = (realm.indoorCamera?.dist ?? 1.35) + (running ? 0.65 : 0);
+      const camHeight = ps.y + (realm.indoorCamera?.height ?? 1.85) + (running ? 0.15 : 0) + Math.sin(ctx.cameraPitch) * camDist;
       camDesiredPos.set(
         ps.x + Math.sin(ctx.cameraYaw) * camDist,
         camHeight,
@@ -1289,6 +1300,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       destroyed = true;
       cancelAnimationFrame(rafId);
       if (timeoutId) clearTimeout(timeoutId);
+      window.removeEventListener('blur', resetMovement);
+      document.removeEventListener('visibilitychange', resetWhenHidden);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       canvasEl.removeEventListener('pointerdown', onPointerDown);
@@ -2210,6 +2223,14 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
             Object.assign(joystickRef.current, v);
             setStick(v);
           }}
+          onPointerUp={(e) => {
+            if (joystickRef.current.pointerId === e.pointerId) {
+              joystickRef.current = { pointerId: -1, x: 0, y: 0 };
+              setStick({ x: 0, y: 0 });
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+            }
+          }}
+          onPointerCancel={() => { joystickRef.current = { pointerId: -1, x: 0, y: 0 }; setStick({ x: 0, y: 0 }); }}
           onLostPointerCapture={(e) => {
             if (joystickRef.current.pointerId === e.pointerId) {
               joystickRef.current = { pointerId: -1, x: 0, y: 0 };
