@@ -50,6 +50,40 @@ jobs:
           for i, mesh in enumerate(meshes[:250]):
               print(i, repr(mesh.get("name", "")), "primitives", len(mesh.get("primitives", [])))
           PY
+      - name: Remove parked cars from Toronto for Android
+        run: |
+          python3 - <<'PY'
+          import json, struct, re
+          from pathlib import Path
+          p = Path("public/models/world/downtown_toronto_yonge_and_dundas.glb")
+          raw = p.read_bytes()
+          magic, version, size = struct.unpack_from("<4sII", raw, 0)
+          assert magic == b"glTF" and version == 2 and size == len(raw)
+          n, kind = struct.unpack_from("<II", raw, 12)
+          assert kind == 0x4E4F534A
+          data = json.loads(raw[20:20+n])
+          nodes = data.get("nodes", [])
+          meshes = data.get("meshes", [])
+          def car_node(node):
+              name = node.get("name", "")
+              mi = node.get("mesh")
+              if mi is not None:
+                  name += " " + meshes[mi].get("name", "")
+              return bool(re.search(r"(?:^|[ _.-])car_(?:car|f)(?:[_. -]|$)", name, re.I))
+          removed = {i for i, node in enumerate(nodes) if car_node(node)}
+          assert removed, "No named car groups found; refusing to alter city"
+          for node in nodes:
+              if "children" in node:
+                  node["children"] = [i for i in node["children"] if i not in removed]
+          for scene in data.get("scenes", []):
+              scene["nodes"] = [i for i in scene.get("nodes", []) if i not in removed]
+          encoded = json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+          encoded += b" " * ((-len(encoded)) % 4)
+          tail = raw[20+n:]
+          out = struct.pack("<4sIIII", b"glTF", 2, 20+len(encoded)+len(tail), len(encoded), 0x4E4F534A) + encoded + tail
+          p.write_bytes(out)
+          print("Detached car groups:", len(removed), "GLB bytes:", len(out))
+          PY
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
