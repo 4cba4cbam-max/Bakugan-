@@ -1224,6 +1224,17 @@ export default function App() {
         {shopOpen && <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
           <div className="rounded-2xl bg-slate-900 p-5 text-white space-y-3">
             <h2>المتجر</h2><p>رصيد العملات: {profile.coins}</p>
+            <button className="rounded-lg bg-amber-600 px-3 py-2 disabled:opacity-50" disabled={profile.coins < 30} onClick={() => {
+              const p = profileRef.current;
+              const sv = saveRef.current;
+              if (!p || !sv || p.coins < 30) return;
+              const xp = p.xp + 100;
+              const next = { ...p, coins: p.coins - 30, xp, level: computeLevelFromXp(xp) };
+              profileRef.current = next;
+              setProfile(next);
+              void commitSaveNow(next, sv);
+              showToast('تم شراء 100 خبرة مقابل 30 عملة');
+            }}>شراء 100 خبرة · 30 🪙</button>
             <button onClick={() => setShopOpen(false)}>إغلاق</button>
           </div>
         </div>}
