@@ -586,14 +586,11 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     window.addEventListener('resize', onResize);
 
     // Pre-allocated math objects for render loop (zero GC churn)
-    const camDesiredPos = new THREE.Vector3();
     const camLookAt = new THREE.Vector3();
     const projVec = new THREE.Vector3();
     const moveRaycaster = new THREE.Raycaster();
     const moveRayOrigin = new THREE.Vector3();
     const moveRayDir = new THREE.Vector3();
-    const camRayOrigin = new THREE.Vector3();
-    const camRayDir = new THREE.Vector3();
     const downRayDir = new THREE.Vector3(0, -1, 0);
 
     let lastTime = performance.now();
