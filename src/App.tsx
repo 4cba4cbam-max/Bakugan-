@@ -1209,56 +1209,6 @@ export default function App() {
           onPositionCommit={handlePositionCommit}
         />
 
-        {/* Minimal Floating Corner HUD (No backdrop-blur over WebGL) */}
-        <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between p-3 sm:p-4">
-          {/* Top-right (RTL start): Character Chip */}
-          <button
-            type="button"
-            onClick={() => setProfileOpen(true)}
-            className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-amber-400/35 bg-slate-950/85 px-3 py-2 text-right shadow-xl transition hover:border-amber-400/70"
-          >
-            <img
-              src={hero.imageUrl}
-              alt={hero.nameAr}
-              className="h-10 w-10 rounded-xl object-cover ring-1 ring-amber-400/40"
-            />
-            <div>
-              <div className="font-display text-xs font-bold text-white sm:text-sm">
-                {profile.username}
-              </div>
-              <div className="font-mono-nums text-[11px] text-amber-300">
-                Lv.{profile.level} · {profile.coins} عملة · {currentRealm.nameAr}
-              </div>
-            </div>
-          </button>
-
-          {/* Top-left (RTL end): Quests & Friends buttons */}
-          <div className="pointer-events-auto flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setQuestsOpen(true)}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-950/85 px-3 py-2 text-xs font-bold text-slate-100 shadow-lg transition hover:border-amber-400/60 hover:text-amber-300"
-            >
-              <ScrollText className="h-4 w-4 text-amber-400" />
-              <span>المهام</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setFriendsOpen(true)}
-              className="relative flex items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-950/85 px-3 py-2 text-xs font-bold text-slate-100 shadow-lg transition hover:border-amber-400/60 hover:text-amber-300"
-            >
-              <Users className="h-4 w-4 text-sky-400" />
-              <span>الأصدقاء</span>
-              {incomingRequests.length > 0 && (
-                <span className="font-mono-nums rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                  {incomingRequests.length}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-
         {/* Incoming Duo Arena Invite Banner */}
         {incomingInvite && (
           <div className="pointer-events-auto fixed top-20 left-1/2 z-40 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-2xl border border-sky-400/50 bg-slate-950/95 p-3.5 shadow-2xl">
