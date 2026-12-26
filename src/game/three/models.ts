@@ -114,6 +114,8 @@ export function createContactShadow(radius = 0.72): THREE.Mesh {
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.y = 0.02;
+  // Use the character's directional shadow, not a circular contact decal.
+  mesh.visible = false;
   return mesh;
 }
 
