@@ -254,8 +254,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       playerStateRef.current.portalCooldownUntil = Date.now() + 1600;
       if (threeCtxRef.current) {
         const isIndoor = Boolean(realm?.worldModelUrl?.toLowerCase().endsWith('.obj'));
-        const camD = realm?.indoorCamera?.dist ?? (isIndoor ? 4.5 : 5.8);
-        const camH = realm?.indoorCamera?.height ?? (isIndoor ? 2.5 : 2.9);
+        const camD = realm?.indoorCamera?.dist ?? (isIndoor ? 1.35 : 1.35);
+        const camH = realm?.indoorCamera?.height ?? (isIndoor ? 1.85 : 1.85);
         threeCtxRef.current.cameraYaw = 0;
         threeCtxRef.current.cameraPitch = 0;
         threeCtxRef.current.lastManualOrbitAt = 0;
@@ -319,7 +319,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     const pixelRatioLimit = isMobilePerformanceMode ? 1.5 : 1.6;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, pixelRatioLimit));
     renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
-    renderer.shadowMap.enabled = !isSoftwareGl && !isMobilePerformanceMode;
+    renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
@@ -353,11 +353,11 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     const keyLight = new THREE.DirectionalLight(0xffd7a3, 1.75);
     keyLight.position.set(22, 34, 18);
     if (!isSoftwareGl) {
-      keyLight.castShadow = !isMobilePerformanceMode;
-      keyLight.shadow.mapSize.set(isMobilePerformanceMode ? 512 : 1536, isMobilePerformanceMode ? 768 : 1536);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(isMobilePerformanceMode ? 1024 : 1536, isMobilePerformanceMode ? 1024 : 1536);
       keyLight.shadow.camera.near = 2;
       keyLight.shadow.camera.far = 140;
-      const d = 52;
+      const d = isMobilePerformanceMode ? 14 : 32;
       keyLight.shadow.camera.left = -d;
       keyLight.shadow.camera.right = d;
       keyLight.shadow.camera.top = d;
@@ -392,7 +392,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     tapRing.visible = false;
     scene.add(tapRing);
 
-    camera.position.set(playerStateRef.current.x, 2.9, playerStateRef.current.z + 5.8);
+    camera.position.set(playerStateRef.current.x, 1.85, playerStateRef.current.z + 1.35);
     camera.lookAt(playerStateRef.current.x, 1.55, playerStateRef.current.z - 1.1);
 
     threeCtxRef.current = {
@@ -910,8 +910,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
       // Smooth 3rd-person camera follow + wall occlusion prevention
       const isIndoorObj = Boolean(realm.worldModelUrl?.toLowerCase().endsWith('.obj'));
-      const camDist = realm.indoorCamera?.dist ?? (isIndoorObj ? 4.5 : 5.8);
-      const camHeight = ps.y + (realm.indoorCamera?.height ?? (isIndoorObj ? 2.5 : 2.9)) + Math.sin(ctx.cameraPitch) * camDist;
+      const camDist = realm.indoorCamera?.dist ?? 1.35;
+      const camHeight = ps.y + (realm.indoorCamera?.height ?? 1.85) + Math.sin(ctx.cameraPitch) * camDist;
       camDesiredPos.set(
         ps.x + Math.sin(ctx.cameraYaw) * camDist,
         camHeight,
@@ -927,8 +927,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           moveRaycaster.far = fullCamDist;
           moveRaycaster.set(camRayOrigin, camRayDir);
           const camHits = moveRaycaster.intersectObjects(ctx.worldColliderMeshes, false);
-          if (camHits.length > 0 && camHits[0].distance > 2.2) {
-            const safeDist = Math.max(2.2, camHits[0].distance - 0.5);
+          if (camHits.length > 0 && camHits[0].distance > 0.35) {
+            const safeDist = Math.max(0.25, camHits[0].distance - 0.2);
             camDesiredPos.copy(camRayOrigin).addScaledVector(camRayDir, safeDist);
           }
         }
@@ -1715,7 +1715,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
             const isSand = !isBakedCity && upperName.includes('sand');
 
             if (!ctx.isSoftwareGl && !isSky) {
-              mesh.receiveShadow = !isBakedCity && !isMobilePerformanceMode;
+              mesh.receiveShadow = !ctx.isSoftwareGl;
               mesh.castShadow = !isSand && !isBakedCity && !isMobilePerformanceMode;
             }
 
