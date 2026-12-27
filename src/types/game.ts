@@ -1,4 +1,4 @@
-export type CharacterId = 'dan_kuso';
+export type CharacterId = 'dan_kuso' | 'star_mage';
 
 export type WorldId =
   | 'lobby'
