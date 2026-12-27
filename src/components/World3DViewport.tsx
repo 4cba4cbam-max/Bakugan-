@@ -119,6 +119,50 @@ function detectSoftwareGl(): boolean {
   }
 }
 
+// Spatial broad phase for static world collision meshes. Large meshes remain
+// in the global list so their full geometry is still tested.
+type ColliderGrid = { length: number; cells: Map<string, THREE.Object3D[]>; global: THREE.Object3D[] };
+const colliderGrids = new WeakMap<THREE.Object3D[], ColliderGrid>();
+const COLLIDER_CELL_SIZE = 16;
+function nearbyColliders(meshes: THREE.Object3D[], x: number, z: number): THREE.Object3D[] {
+  let grid = colliderGrids.get(meshes);
+  if (!grid || grid.length !== meshes.length) {
+    grid = { length: meshes.length, cells: new Map(), global: [] };
+    for (const obj of meshes) {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+        grid.global.push(obj);
+        continue;
+      }
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      const local = mesh.geometry.boundingBox;
+      if (!local || local.isEmpty()) { grid.global.push(obj); continue; }
+      const bounds = local.clone().applyMatrix4(mesh.matrixWorld);
+      const x0 = Math.floor(bounds.min.x / COLLIDER_CELL_SIZE);
+      const x1 = Math.floor(bounds.max.x / COLLIDER_CELL_SIZE);
+      const z0 = Math.floor(bounds.min.z / COLLIDER_CELL_SIZE);
+      const z1 = Math.floor(bounds.max.z / COLLIDER_CELL_SIZE);
+      if (!Number.isFinite(x0 + x1 + z0 + z1) || (x1 - x0 + 1) * (z1 - z0 + 1) > 64) {
+        grid.global.push(obj);
+        continue;
+      }
+      for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
+        const key = ix + ',' + iz;
+        const cell = grid.cells.get(key);
+        if (cell) cell.push(obj); else grid.cells.set(key, [obj]);
+      }
+    }
+    colliderGrids.set(meshes, grid);
+  }
+  const result = grid.global.slice();
+  const seen = new Set(result);
+  // Include neighboring cells to cover movement and floor rays.
+  for (let ix = Math.floor((x - 2) / COLLIDER_CELL_SIZE); ix <= Math.floor((x + 2) / COLLIDER_CELL_SIZE); ix++)
+    for (let iz = Math.floor((z - 2) / COLLIDER_CELL_SIZE); iz <= Math.floor((z + 2) / COLLIDER_CELL_SIZE); iz++)
+      for (const obj of grid.cells.get(ix + ',' + iz) || []) if (!seen.has(obj)) { seen.add(obj); result.push(obj); }
+  return result;
+}
+
 function disposeObject3D(root: THREE.Object3D) {
   root.userData.disposed = true;
   root.traverse((obj) => {
@@ -811,6 +855,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
         // Collide & step smoothly against loaded 3D GLB world meshes (if active)
         if (ctx.worldColliderMeshes.length > 0) {
+          const localColliders = nearbyColliders(ctx.worldColliderMeshes, ps.x, ps.z);
           // Independent X and Z wall-slide tests at shoulder/chest height so gentle shore ramps are climbable
           if (Math.abs(nextX - ps.x) > 0.0005) {
             moveRayOrigin.set(ps.x, ps.y + 0.95, ps.z);
@@ -818,7 +863,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
             moveRaycaster.near = 0.05;
             moveRaycaster.far = 0.75;
             moveRaycaster.set(moveRayOrigin, moveRayDir);
-            const xHits = moveRaycaster.intersectObjects(ctx.worldColliderMeshes, false);
+            const xHits = moveRaycaster.intersectObjects(localColliders, false);
             if (xHits.length > 0 && xHits[0].distance < 0.58) {
               nextX = ps.x;
             }
@@ -829,7 +874,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
             moveRaycaster.near = 0.05;
             moveRaycaster.far = 0.75;
             moveRaycaster.set(moveRayOrigin, moveRayDir);
-            const zHits = moveRaycaster.intersectObjects(ctx.worldColliderMeshes, false);
+            const zHits = moveRaycaster.intersectObjects(localColliders, false);
             if (zHits.length > 0 && zHits[0].distance < 0.58) {
               nextZ = ps.z;
             }
@@ -839,7 +884,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           moveRaycaster.near = 0.05;
           moveRaycaster.far = 4.0;
           moveRaycaster.set(moveRayOrigin, downRayDir);
-          const floorHits = moveRaycaster.intersectObjects(ctx.worldColliderMeshes, false);
+          const floorHits = moveRaycaster.intersectObjects(localColliders, false);
           let targetY = 0;
           for (const hit of floorHits) {
             if (hit.point.y <= ps.y + 1.1 && hit.point.y > targetY) {
@@ -941,7 +986,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           moveRaycaster.near = 0.3;
           moveRaycaster.far = fullCamDist;
           moveRaycaster.set(camRayOrigin, camRayDir);
-          const camHits = moveRaycaster.intersectObjects(ctx.worldColliderMeshes, false);
+          const camHits = moveRaycaster.intersectObjects(localColliders, false);
           if (camHits.length > 0 && camHits[0].distance > 0.35) {
             const safeDist = Math.max(0.25, camHits[0].distance - 0.2);
             camDesiredPos.copy(camRayOrigin).addScaledVector(camRayDir, safeDist);
