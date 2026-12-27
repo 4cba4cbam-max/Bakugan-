@@ -414,7 +414,20 @@ export default function App() {
 
     const connectWs = () => {
       if (disposed || replacedByOtherDevice) return;
-      const ws = new WebSocket(GAME_SERVER_WS_URL);
+      const currentProfile = profileRef.current;
+      if (!currentProfile) return;
+      const joinUrl = new URL(GAME_SERVER_WS_URL);
+      joinUrl.searchParams.set('uid', currentProfile.uid);
+      joinUrl.searchParams.set('username', currentProfile.username || 'مغامر');
+      joinUrl.searchParams.set('characterId', currentProfile.characterId || 'dan_kuso');
+      joinUrl.searchParams.set('selectedBakuganId', currentProfile.activeBakuganId || getBakuganForCharacter(currentProfile.characterId).bakuganId);
+      joinUrl.searchParams.set('isGuest', String(Boolean(currentProfile.isGuest)));
+      joinUrl.searchParams.set('worldId', currentProfile.worldId || 'lobby');
+      joinUrl.searchParams.set('x', String(currentProfile.posX ?? 1.5));
+      joinUrl.searchParams.set('z', String(currentProfile.posZ ?? 10.6));
+      joinUrl.searchParams.set('facing', String(Math.PI));
+      joinUrl.searchParams.set('level', String(currentProfile.level || 1));
+      const ws = new WebSocket(joinUrl.toString());
       activeWs = ws;
       wsRef.current = ws;
 
