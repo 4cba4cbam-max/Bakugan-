@@ -81,6 +81,10 @@ function createDefaultProfile(
     posZ: 10.6,
     worldId: 'lobby',
     online: true,
+    ownedCharacterIds: ['dan_kuso'],
+    ownedBakuganIds: ['dragonoid'],
+    activeBakuganId: 'dragonoid',
+    usernameChangeUsed: false,
   };
 }
 
@@ -116,6 +120,9 @@ async function syncToServerApi(profile: PlayerProfile, save: PlayerSave): Promis
         collectedItems: save.collectedItems,
         discoveredWorlds: save.discoveredWorlds,
         questProgress: save.questProgress,
+        ownedCharacterIds: profile.ownedCharacterIds || ['dan_kuso'],
+        ownedBakuganIds: profile.ownedBakuganIds || ['dragonoid'],
+        activeBakuganId: profile.activeBakuganId || 'dragonoid',
       }),
     });
   } catch {
@@ -233,6 +240,10 @@ async function upsertFirebaseAccount(
         posZ: profile.posZ,
         worldId: profile.worldId,
         online: true,
+        ownedCharacterIds: profile.ownedCharacterIds || ['dan_kuso'],
+        ownedBakuganIds: profile.ownedBakuganIds || ['dragonoid'],
+        activeBakuganId: profile.activeBakuganId || 'dragonoid',
+        usernameChangeUsed: Boolean(profile.usernameChangeUsed),
         updatedAt: serverTimestamp(),
       });
     }
@@ -360,6 +371,10 @@ export async function loginAsGuest(
                 : 10.6,
             worldId: safeWorld,
             characterId: 'dan_kuso',
+            ownedCharacterIds: Array.isArray((data.player as any).ownedCharacterIds) ? (data.player as any).ownedCharacterIds : ['dan_kuso'],
+            ownedBakuganIds: Array.isArray((data.player as any).ownedBakuganIds) ? (data.player as any).ownedBakuganIds : ['dragonoid'],
+            activeBakuganId: (data.player as any).activeBakuganId || 'dragonoid',
+            usernameChangeUsed: Boolean((data.player as any).usernameChangeUsed),
           };
           save = {
             uid: guestUid,
@@ -499,6 +514,10 @@ export async function autoSaveProgress(
           posZ: safeProfile.posZ,
           worldId: safeProfile.worldId,
           online: true,
+          ownedCharacterIds: safeProfile.ownedCharacterIds || ['dan_kuso'],
+          ownedBakuganIds: safeProfile.ownedBakuganIds || ['dragonoid'],
+          activeBakuganId: safeProfile.activeBakuganId || 'dragonoid',
+          usernameChangeUsed: Boolean(safeProfile.usernameChangeUsed),
           updatedAt: serverTimestamp(),
         }),
         updateDoc(doc(db, 'playerSaves', safeProfile.uid), {
@@ -915,4 +934,32 @@ export function subscribeFirestoreSocial(
   return () => {
     unsubs.forEach((u) => u());
   };
+}
+
+
+/** Rename through the authoritative server endpoint; the server enforces uniqueness and the one-time limit. */
+export async function changeUsernameOnce(
+  mode: PersistenceMode,
+  profile: PlayerProfile,
+  nextUsername: string
+): Promise<PlayerProfile> {
+  const response = await fetch(serverApiUrl('/api/player/rename'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uid: profile.uid, username: nextUsername }),
+  });
+  const payload = await response.json().catch(() => ({})) as { error?: string; player?: { username?: string; usernameChangeUsed?: boolean } };
+  if (!response.ok || !payload.player?.username) {
+    throw new Error(payload.error || 'تعذر تغيير الاسم');
+  }
+  const updated = { ...profile, username: payload.player.username, usernameLower: payload.player.username.toLowerCase(), usernameChangeUsed: true };
+  if (mode === 'firebase' && auth.currentUser) {
+    await updateDoc(doc(db, 'players', profile.uid), {
+      username: updated.username,
+      usernameLower: updated.usernameLower,
+      usernameChangeUsed: true,
+      updatedAt: serverTimestamp(),
+    });
+  }
+  return updated;
 }
