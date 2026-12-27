@@ -1,8 +1,8 @@
 import { QuestDef, RealmDefinition, WorldId } from '../../types/game';
 import { LOBBY_QUESTS, LOBBY_REALM } from './lobbyWorld';
 
-// Legacy IDs resolve to the city for old saves and network compatibility.
-// No separate realms or portal destinations are loaded.
+// Legacy world IDs resolve to the single forest test world for save/network compatibility.
+// Toronto and the old hidden-world destination have been retired.
 export const REALMS: Record<WorldId, RealmDefinition> = {
   lobby: LOBBY_REALM,
   hidden: LOBBY_REALM,
