@@ -25,10 +25,12 @@ import { World3DViewport } from './components/World3DViewport';
 import { OpeningScreen } from './components/OpeningScreen';
 import { CHARACTER_MAP, normalizeCharacterId, characterForGoogleAccount } from './game/characters';
 import { QUEST_MAP, REALMS } from './game/worlds/worldRegistry';
+import { BAKUGAN_SHOP_ITEMS } from './game/shopCatalog';
 import { getArenaOrigin, getBakuganForCharacter } from './services/arenaBridge';
 import {
   autoSaveProgress,
   changeUsernameOnce,
+  purchaseBakuganOnce,
   fetchServerFriendsState,
   linkGuestToGoogle,
   LoadedSession,
@@ -78,6 +80,7 @@ export default function App() {
   const [vaultOpen, setVaultOpen] = useState(false);
   const [usernameDraft, setUsernameDraft] = useState('');
   const [renameBusy, setRenameBusy] = useState(false);
+  const [purchaseBusyId, setPurchaseBusyId] = useState<string | null>(null);
   const [quality, setQuality] = useState<'low' | 'high'>(() => {
     try { return localStorage.getItem('bak-quality') === 'low' ? 'low' : 'high'; } catch { return 'high'; }
   });
@@ -311,6 +314,43 @@ export default function App() {
     } finally {
       setRenameBusy(false);
     }
+  };
+
+  const handlePurchaseBakugan = async (itemId: string) => {
+    const current = profileRef.current;
+    if (!current || purchaseBusyId) return;
+    setPurchaseBusyId(itemId);
+    try {
+      const updated = await purchaseBakuganOnce(modeRef.current, current, itemId);
+      profileRef.current = updated;
+      setProfile(updated);
+      const currentSave = saveRef.current;
+      if (currentSave) await commitSaveNow(updated, currentSave);
+      const item = BAKUGAN_SHOP_ITEMS.find((entry) => entry.id === itemId);
+      showToast(`تم اقتناء ${item?.nameAr || 'الباكوغان'} وإضافته إلى الخزانة`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'تعذر إتمام الشراء');
+    } finally {
+      setPurchaseBusyId(null);
+    }
+  };
+
+  const handleSelectBakugan = async (itemId: string) => {
+    const current = profileRef.current;
+    if (!current || !(current.ownedBakuganIds || ['drago-ignis']).includes(itemId)) {
+      showToast('هذا الباكوغان غير موجود في خزانَتك');
+      return;
+    }
+    const updated = { ...current, activeBakuganId: itemId };
+    profileRef.current = updated;
+    setProfile(updated);
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'player:move', selectedBakuganId: itemId }));
+    }
+    const currentSave = saveRef.current;
+    if (currentSave) await commitSaveNow(updated, currentSave);
+    const item = BAKUGAN_SHOP_ITEMS.find((entry) => entry.id === itemId);
+    showToast(`تم تفعيل ${item?.nameAr || 'الباكوغان'} للمواجهة`);
   };
 
   // Periodic Auto-Save every 4 seconds if dirty
@@ -902,10 +942,10 @@ export default function App() {
           uid: p.uid,
           username: p.username,
           characterId: 'dan_kuso',
-          selectedBakuganId: 'dragonoid',
-          arenaBakuganId: 'drago-ignis',
-          bakuganName: 'دراجونويد (Drago Ignis)',
-          bakuganAttribute: 'Pyrus',
+          selectedBakuganId: getBakuganForCharacter(p.characterId, p.activeBakuganId).bakuganId,
+          arenaBakuganId: getBakuganForCharacter(p.characterId, p.activeBakuganId).arenaBakuganId,
+          bakuganName: getBakuganForCharacter(p.characterId, p.activeBakuganId).bakuganName,
+          bakuganAttribute: getBakuganForCharacter(p.characterId, p.activeBakuganId).bakuganAttribute,
           level: p.level,
         };
         const botMeta: BattleEncounterPlayer = {
@@ -1123,7 +1163,7 @@ export default function App() {
           moving,
           level: p.level,
           characterId: p.characterId,
-          selectedBakuganId: getBakuganForCharacter(p.characterId).bakuganId,
+          selectedBakuganId: getBakuganForCharacter(p.characterId, p.activeBakuganId).bakuganId,
         })
       );
     },
@@ -1318,22 +1358,30 @@ export default function App() {
           </div>
         </div>}
         {shopOpen && <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-slate-900 p-5 text-white shadow-2xl">
+          <div className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-5 text-white shadow-2xl">
             <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-bold">المتجر</h2><button onClick={() => setShopOpen(false)}><X size={18}/></button></div>
             <p className="mb-4 text-xs text-white/60">رصيد العملات: {profile.coins} 🪙</p>
             <section className="mb-4 rounded-xl border border-white/10 bg-white/[0.03] p-3">
               <h3 className="mb-1 text-sm font-bold">الشخصيات</h3>
-              <p className="text-xs leading-6 text-white/55">ستظهر الشخصيات القابلة للاقتناء هنا بعد إضافة ملفاتها ثلاثية الأبعاد وحركاتها الأصلية. لم نضع شخصيات وهمية أو نخصم عملات مقابل عناصر غير جاهزة.</p>
+              <p className="text-xs leading-6 text-white/55">دان كوسو متاح افتراضياً. لا توجد حالياً نماذج بشرية أخرى مكتملة بالعظام والحركات حتى نعرضها للبيع.</p>
             </section>
             <section className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
-              <h3 className="mb-1 text-sm font-bold">الباكوغان</h3>
-              <p className="text-xs leading-6 text-white/55">ستظهر الباكوغان القابلة للاقتناء هنا بعد إضافة مجسماتها وبياناتها. دراجونويد الأساسي محفوظ في خزانة اللاعب.</p>
+              <h3 className="mb-3 text-sm font-bold">اقتناء باكوغان</h3>
+              <div className="space-y-2">
+                {BAKUGAN_SHOP_ITEMS.filter((item) => item.id !== 'drago-ignis').map((item) => {
+                  const owned = (profile.ownedBakuganIds || ['drago-ignis']).includes(item.id);
+                  return <div key={item.id} className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-black/20 p-3">
+                    <div className="min-w-0"><p className="text-sm font-semibold">{item.nameAr}</p><p className="text-[11px] text-white/50">{item.nameEn} · {item.attribute}</p></div>
+                    {owned ? <span className="shrink-0 text-xs text-emerald-300">مملوك</span> : <button disabled={purchaseBusyId !== null || profile.coins < item.price} onClick={() => void handlePurchaseBakugan(item.id)} className="shrink-0 rounded-lg bg-white/15 px-3 py-2 text-xs font-semibold disabled:opacity-40">{purchaseBusyId === item.id ? 'جارٍ الشراء...' : `اقتناء · ${item.price} 🪙`}</button>}
+                  </div>;
+                })}
+              </div>
             </section>
             <button className="mt-4 w-full rounded-lg bg-white/10 px-3 py-2 text-sm" onClick={() => setShopOpen(false)}>إغلاق</button>
           </div>
         </div>}
         {vaultOpen && <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-slate-900 p-5 text-white shadow-2xl">
+          <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-5 text-white shadow-2xl">
             <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">الخزانة</h2><button onClick={() => setVaultOpen(false)}><X size={18}/></button></div>
             <section className="mb-4">
               <h3 className="mb-2 text-sm font-bold text-white/75">الشخصيات المملوكة</h3>
@@ -1341,9 +1389,17 @@ export default function App() {
             </section>
             <section>
               <h3 className="mb-2 text-sm font-bold text-white/75">الباكوغان المملوكة</h3>
-              {(profile.ownedBakuganIds || ['dragonoid']).includes('dragonoid') ? <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] p-3"><div><p className="text-sm font-semibold">دراجونويد (Drago Ignis)</p><p className="text-[11px] text-emerald-300">مملوك · مرتبط بدان</p></div><span className="text-xs text-white/50">مفعّل</span></div> : <p className="text-xs text-white/45">لا توجد باكوغان بعد.</p>}
+              <div className="space-y-2">
+                {BAKUGAN_SHOP_ITEMS.filter((item) => (profile.ownedBakuganIds || ['drago-ignis']).includes(item.id)).map((item) => {
+                  const active = (profile.activeBakuganId || 'drago-ignis') === item.id;
+                  return <div key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
+                    <div className="min-w-0"><p className="text-sm font-semibold">{item.nameAr}</p><p className="text-[11px] text-white/50">{item.nameEn} · {item.attribute}</p></div>
+                    {active ? <span className="shrink-0 text-xs text-emerald-300">مفعّل</span> : <button onClick={() => void handleSelectBakugan(item.id)} className="shrink-0 rounded-lg bg-white/15 px-3 py-2 text-xs">تفعيل</button>}
+                  </div>;
+                })}
+              </div>
             </section>
-            <p className="mt-4 text-[11px] leading-5 text-white/40">تُعرض هنا العناصر التي يملكها الحساب فقط. ستظهر خيارات التفعيل عند إضافة شخصيات وباكوغان إضافية مدعومة.</p>
+            <p className="mt-4 text-[11px] leading-5 text-white/40">اختيار الباكوغان هنا يحدّث شريكك في المواجهة القادمة.</p>
             <button className="mt-4 w-full rounded-lg bg-white/10 px-3 py-2 text-sm" onClick={() => setVaultOpen(false)}>إغلاق</button>
           </div>
         </div>}
