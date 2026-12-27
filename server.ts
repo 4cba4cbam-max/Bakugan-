@@ -1000,7 +1000,7 @@ async function startServer() {
       return;
     }
     const seat = verified.seat;
-    ws.on('message', (raw) => {
+    const handleLobbyMessage = (raw: any) => {
       try { arenaEngine.handleAction(verified.roomId, seat, JSON.parse(raw.toString())); }
       catch { ws.send(JSON.stringify({ type: 'ACTION_ERROR', message: 'Malformed action payload.' })); }
     });
@@ -1746,10 +1746,16 @@ async function startServer() {
       } catch {
         // ignore malformed frames
       }
-    });
+    };
 
-    // The client sends one explicit player:join frame after onopen.
-    // Do not synthesize an internal ws 'message' event from the URL handshake.
+    // Process the handshake identity directly on the server. This is a safe
+    // fallback for Android WebViews that complete the WS upgrade but fail to
+    // deliver the first client data frame. A later player:join frame is
+    // idempotent on this same socket.
+    ws.on('message', handleLobbyMessage);
+    if (handshakeJoin) {
+      handleLobbyMessage(Buffer.from(JSON.stringify(handshakeJoin)));
+    }
     ws.on('error', (error) => {
       console.error('[LOBBY_WS] socket error', { message: error.message });
     });
