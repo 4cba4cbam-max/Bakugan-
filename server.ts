@@ -167,15 +167,26 @@ function sanitizeServerWorldId(worldId?: unknown): string {
 }
 
 const CHARACTER_BAKUGAN_META = BAKUGAN_SHOP_MAP;
+const VALID_BAKUGAN_IDS = new Set(Object.keys(BAKUGAN_SHOP_MAP));
+
+function normalizeOwnedBakuganIds(raw: unknown): string[] {
+  const values = Array.isArray(raw) ? raw : [];
+  const normalized = values.map((id) => id === 'dragonoid' ? 'drago-ignis' : id);
+  return Array.from(new Set(['drago-ignis', ...normalized.filter((id): id is string => typeof id === 'string' && VALID_BAKUGAN_IDS.has(id))]));
+}
+
+function normalizeActiveBakuganId(raw: unknown, owned: string[]): string {
+  const id = raw === 'dragonoid' ? 'drago-ignis' : raw;
+  return typeof id === 'string' && owned.includes(id) && VALID_BAKUGAN_IDS.has(id) ? id : 'drago-ignis';
+}
 
 function normalizeServerCharacterId(characterId?: string): string {
   return characterId === 'star_mage' ? 'star_mage' : 'dan_kuso';
 }
 
 function resolveLiveBakugan(characterId: string, selectedBakuganId?: string) {
-  const safeId = selectedBakuganId && CHARACTER_BAKUGAN_META[selectedBakuganId]
-    ? selectedBakuganId
-    : 'drago-ignis';
+  const requestedId = selectedBakuganId === 'dragonoid' ? 'drago-ignis' : selectedBakuganId;
+  const safeId = requestedId && CHARACTER_BAKUGAN_META[requestedId] ? requestedId : 'drago-ignis';
   const meta = CHARACTER_BAKUGAN_META[safeId];
   return {
     canonicalCharacterId: normalizeServerCharacterId(characterId),
@@ -658,6 +669,8 @@ async function startServer() {
     const username = existing?.username ||
       (typeof body.username === 'string' ? body.username.trim().slice(0, 24) : 'مغامر');
     const nextWorldId = sanitizeServerWorldId(body.worldId ?? existing?.worldId);
+    const ownedBakuganIds = normalizeOwnedBakuganIds(body.ownedBakuganIds ?? existing?.ownedBakuganIds);
+    const activeBakuganId = normalizeActiveBakuganId(body.activeBakuganId ?? existing?.activeBakuganId, ownedBakuganIds);
     const updated: StoredPlayer = {
       uid,
       username,
@@ -691,8 +704,8 @@ async function startServer() {
           ? body.questProgress
           : existing?.questProgress || {},
       ownedCharacterIds: Array.isArray(body.ownedCharacterIds) ? Array.from(new Set(body.ownedCharacterIds.filter((id) => id === 'dan_kuso' || id === 'star_mage'))).slice(0, 20) : existing?.ownedCharacterIds || ['dan_kuso'],
-      ownedBakuganIds: Array.isArray(body.ownedBakuganIds) ? Array.from(new Set(body.ownedBakuganIds.filter((id) => Boolean(BAKUGAN_SHOP_MAP[id])))).slice(0, 100) : existing?.ownedBakuganIds || ['drago-ignis'],
-      activeBakuganId: typeof body.activeBakuganId === 'string' && Boolean(BAKUGAN_SHOP_MAP[body.activeBakuganId]) && (Array.isArray(body.ownedBakuganIds) ? body.ownedBakuganIds : existing?.ownedBakuganIds || ['drago-ignis']).includes(body.activeBakuganId) ? body.activeBakuganId : existing?.activeBakuganId || 'drago-ignis',
+      ownedBakuganIds,
+      activeBakuganId,
       usernameChangeUsed: Boolean(existing?.usernameChangeUsed),
       updatedAt: Date.now(),
     };
@@ -708,7 +721,7 @@ async function startServer() {
     if (!uid || !item || item.price <= 0) { res.status(400).json({ error: 'عنصر المتجر غير صالح' }); return; }
     const player = store.players[uid];
     if (!player) { res.status(404).json({ error: 'الحساب غير موجود' }); return; }
-    const owned = Array.isArray(player.ownedBakuganIds) ? player.ownedBakuganIds : ['drago-ignis'];
+    const owned = normalizeOwnedBakuganIds(player.ownedBakuganIds);
     if (owned.includes(itemId)) { res.status(409).json({ error: 'هذا الباكوغان موجود في خزانَتك بالفعل' }); return; }
     if (player.coins < item.price) { res.status(409).json({ error: 'رصيد العملات غير كافٍ' }); return; }
     player.coins -= item.price;
@@ -1082,8 +1095,8 @@ async function startServer() {
             characterId: normalizeServerCharacterId(data.characterId),
             selectedBakuganId: (() => {
               const saved = store.players[data.uid!];
-              const owned = Array.isArray(saved?.ownedBakuganIds) ? saved.ownedBakuganIds : ['drago-ignis'];
-              const requested = typeof data.selectedBakuganId === 'string' ? data.selectedBakuganId : saved?.activeBakuganId || 'drago-ignis';
+              const owned = normalizeOwnedBakuganIds(saved?.ownedBakuganIds);
+              const requested = typeof data.selectedBakuganId === 'string' ? (data.selectedBakuganId === 'dragonoid' ? 'drago-ignis' : data.selectedBakuganId) : normalizeActiveBakuganId(saved?.activeBakuganId, owned);
               return owned.includes(requested) && Boolean(BAKUGAN_SHOP_MAP[requested]) ? requested : 'drago-ignis';
             })(),
             isGuest: Boolean(data.isGuest),
@@ -1165,10 +1178,11 @@ async function startServer() {
           if (typeof data.level === 'number') player.level = data.level;
           if (typeof data.characterId === 'string') player.characterId = data.characterId;
           if (typeof data.selectedBakuganId === 'string') {
-            const owned = store.players[uid]?.ownedBakuganIds || ['drago-ignis'];
-            if (owned.includes(data.selectedBakuganId) && BAKUGAN_SHOP_MAP[data.selectedBakuganId]) {
-              player.selectedBakuganId = data.selectedBakuganId;
-              if (store.players[uid]) store.players[uid].activeBakuganId = data.selectedBakuganId;
+            const owned = normalizeOwnedBakuganIds(store.players[uid]?.ownedBakuganIds);
+            const selectedId = data.selectedBakuganId === 'dragonoid' ? 'drago-ignis' : data.selectedBakuganId;
+            if (owned.includes(selectedId) && BAKUGAN_SHOP_MAP[selectedId]) {
+              player.selectedBakuganId = selectedId;
+              if (store.players[uid]) store.players[uid].activeBakuganId = selectedId;
               scheduleFlushStore();
             }
           }
