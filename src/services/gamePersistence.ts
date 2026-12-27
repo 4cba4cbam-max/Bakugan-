@@ -624,7 +624,7 @@ export async function sendFriendRequestAction(
   fromProfile: PlayerProfile,
   toPlayer: { uid: string; username: string }
 ): Promise<void> {
-  await fetch('/api/friends/request', {
+  await fetch(serverApiUrl('/api/friends/request'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -661,7 +661,7 @@ export async function respondFriendRequestAction(
   action: 'accepted' | 'declined',
   actorUid: string
 ): Promise<void> {
-  await fetch('/api/friends/respond', {
+  await fetch(serverApiUrl('/api/friends/respond'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ requestId: request.id, action, actorUid }),
@@ -722,7 +722,7 @@ export async function sendFriendMessageAction(
   text: string,
   kind: 'chat' | 'emote' | 'gift'
 ): Promise<void> {
-  await fetch('/api/friends/message', {
+  await fetch(serverApiUrl('/api/friends/message'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
