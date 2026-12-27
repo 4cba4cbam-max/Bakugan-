@@ -632,6 +632,17 @@ async function startServer() {
     res.json({ battleRoomId: roomId, joinUrl });
   });
 
+  app.post('/api/guest/name', (req, res) => {
+    const uid = typeof req.body?.uid === 'string' ? req.body.uid.slice(0, 128) : '';
+    if (!/^guest_[a-z0-9_]+$/.test(uid)) { res.status(400).json({ error: 'Invalid uid' }); return; }
+    if (store.players[uid]?.username) { res.json({ username: store.players[uid].username }); return; }
+    const used = Object.values(store.players).map(p => /^User (\\d+)$/.exec(p.username)).filter(Boolean).map(m => Number(m![1]));
+    const username = 'User ' + (Math.max(0, ...used) + 1);
+    store.players[uid] = { uid, username, usernameLower: username.toLowerCase(), characterId: 'dan_kuso', isGuest: true, level: 1, xp: 0, coins: 50, posX: 1.5, posZ: 10.6, worldId: 'lobby', completedQuests: [], activeQuests: ['q_lobby_master'], collectedItems: [], discoveredWorlds: ['lobby'], questProgress: {}, updatedAt: Date.now() };
+    scheduleFlushStore();
+    res.json({ username });
+  });
+
   app.post('/api/player/save', (req, res) => {
     const body = req.body as Partial<StoredPlayer>;
     if (!body || typeof body.uid !== 'string' || !body.uid.trim()) {
