@@ -1025,8 +1025,23 @@ async function startServer() {
     clearInterval(wsHeartbeatTimer);
   });
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
     console.info('[LOBBY_WS] connected');
+    const handshakeUrl = new URL(req.url || '/ws', `http://${req.headers.host || 'localhost'}`);
+    const handshakeUid = (handshakeUrl.searchParams.get('uid') || '').slice(0, 128);
+    const handshakeJoin = handshakeUid ? {
+      type: 'player:join',
+      uid: handshakeUid,
+      username: (handshakeUrl.searchParams.get('username') || 'مغامر').slice(0, 24),
+      characterId: handshakeUrl.searchParams.get('characterId') || 'dan_kuso',
+      selectedBakuganId: handshakeUrl.searchParams.get('selectedBakuganId') || 'drago-ignis',
+      isGuest: handshakeUrl.searchParams.get('isGuest') === 'true',
+      worldId: handshakeUrl.searchParams.get('worldId') || 'lobby',
+      x: Number(handshakeUrl.searchParams.get('x') || 1.5),
+      z: Number(handshakeUrl.searchParams.get('z') || 10.6),
+      facing: Number(handshakeUrl.searchParams.get('facing') || 0),
+      level: Number(handshakeUrl.searchParams.get('level') || 1),
+    } : null;
     aliveSockets.set(ws, true);
     ws.on('pong', () => {
       aliveSockets.set(ws, true);
@@ -1732,6 +1747,15 @@ async function startServer() {
         // ignore malformed frames
       }
     });
+
+    if (handshakeJoin) {
+      // Process the identity delivered with the WebSocket upgrade before relying on a client data frame.
+      queueMicrotask(() => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.emit('message', Buffer.from(JSON.stringify(handshakeJoin)), false);
+        }
+      });
+    }
 
     ws.on('close', (code, reason) => {
       const uid = socketToUid.get(ws);
