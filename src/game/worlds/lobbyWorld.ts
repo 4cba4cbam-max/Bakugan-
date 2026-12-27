@@ -4,9 +4,9 @@ export const LOBBY_QUESTS: QuestDef[] = [
   {
     id: 'q_lobby_master',
     worldId: 'lobby',
-    titleAr: 'بوابة النور · هاوس',
-    descriptionAr: 'تجوّل في مدينة فيسترويا واعبر بوابة النور في مدخل العمارة لإتمام المهمة.',
-    categoryLabelAr: 'لوبي فيسترويا الأساسي',
+    titleAr: 'استكشاف الغابة',
+    descriptionAr: 'استكشف غابة فيسترويا واكتشف العالم الجديد.',
+    categoryLabelAr: 'عالم الغابة التجريبي',
     giverNpcId: '',
     turnInNpcId: '',
     targetType: 'discover_worlds',
@@ -21,8 +21,8 @@ export const LOBBY_QUESTS: QuestDef[] = [
 // Bakugan-inspired Central Vestroia City Hub with Hydranoid Centerpiece & Facade Screens
 export const LOBBY_REALM: RealmDefinition = {
   id: 'lobby',
-  nameAr: 'لوبي فيسترويا · مدينة الباكوغان',
-  subtitleAr: 'الساحة الرئيسية',
+  nameAr: 'غابة فيسترويا · عالم التجربة',
+  subtitleAr: 'الغابة الرئيسية',
   skyColor: 0x83bff0,
   fogColor: 0xb9d8ee,
   fogDensity: 0.0015,
