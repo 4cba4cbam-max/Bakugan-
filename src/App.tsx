@@ -75,6 +75,24 @@ export default function App() {
   });
   const [openingVisible, setOpeningVisible] = useState(true);
   const finishOpening = useCallback(() => setOpeningVisible(false), []);
+  const [networkOnline, setNetworkOnline] = useState(
+    () => typeof navigator === 'undefined' || navigator.onLine
+  );
+  const [worldServerReady, setWorldServerReady] = useState(false);
+
+  useEffect(() => {
+    const handleOnline = () => setNetworkOnline(true);
+    const handleOffline = () => {
+      setNetworkOnline(false);
+      setWorldServerReady(false);
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [mode, setMode] = useState<PersistenceMode>('server_guest');
@@ -328,6 +346,7 @@ export default function App() {
       wsRef.current = ws;
 
       ws.onopen = () => {
+        setWorldServerReady(false);
         reconnectAttempt = 0;
         const current = profileRef.current;
         if (!current) return;
@@ -423,6 +442,7 @@ export default function App() {
           }
 
         if (msg.type === 'world:state' && msg.players) {
+          setWorldServerReady(true);
           setRemotePlayers(
             (msg.players as RemotePlayer[]).map((p) => ({
               ...p,
@@ -637,6 +657,7 @@ export default function App() {
     };
 
       ws.onclose = (ev) => {
+        setWorldServerReady(false);
         if (pingTimer) {
           clearInterval(pingTimer);
           pingTimer = null;
@@ -1185,8 +1206,30 @@ export default function App() {
     setQuestsOpen(false);
   };
 
+  if (!networkOnline) {
+    return (
+      <main dir="rtl" className="fixed inset-0 flex flex-col items-center justify-center gap-4 bg-slate-950 px-6 text-center text-white">
+        <div className="text-3xl font-black tracking-widest">BAKUGAN</div>
+        <div className="text-lg font-bold">الاتصال بالإنترنت مطلوب</div>
+        <p className="max-w-sm text-sm leading-7 text-slate-300">لا يمكن فتح اللعبة أو العالم دون اتصال. اتصل بالإنترنت ثم أعد المحاولة.</p>
+        <button type="button" onClick={() => window.location.reload()} className="rounded-xl bg-white px-6 py-3 font-bold text-slate-950">إعادة المحاولة</button>
+      </main>
+    );
+  }
+
   if (openingVisible) {
     return <OpeningScreen onComplete={finishOpening} />;
+  }
+
+  if (profile && !worldServerReady) {
+    return (
+      <main dir="rtl" className="fixed inset-0 flex flex-col items-center justify-center gap-4 bg-slate-950 px-6 text-center text-white">
+        <div className="text-3xl font-black tracking-widest">BAKUGAN</div>
+        <div className="text-lg font-bold">جارٍ الاتصال بخادم اللعبة...</div>
+        <p className="max-w-sm text-sm leading-7 text-slate-300">لن يفتح العالم حتى ينجح الاتصال ومزامنة بيانات اللاعبين.</p>
+        <div className="h-1.5 w-48 overflow-hidden rounded-full bg-white/20"><div className="h-full w-1/2 animate-pulse rounded-full bg-white" /></div>
+      </main>
+    );
   }
 
   if (!profile || !save) {
