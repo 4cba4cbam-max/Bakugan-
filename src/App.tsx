@@ -476,6 +476,10 @@ export default function App() {
         }, 20000);
       };
 
+      ws.onerror = () => {
+        console.warn('[LOBBY_WS] client socket error', { readyState: ws.readyState });
+      };
+
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data as string) as {
@@ -764,6 +768,7 @@ export default function App() {
     };
 
       ws.onclose = (ev) => {
+        console.warn('[LOBBY_WS] client socket closed', { code: ev.code, reason: ev.reason, wasClean: ev.wasClean });
         setWorldServerReady(false);
         if (pingTimer) {
           clearInterval(pingTimer);
