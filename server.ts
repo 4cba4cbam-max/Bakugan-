@@ -669,7 +669,8 @@ async function startServer() {
     const username = existing?.username ||
       (typeof body.username === 'string' ? body.username.trim().slice(0, 24) : 'مغامر');
     const nextWorldId = sanitizeServerWorldId(body.worldId ?? existing?.worldId);
-    const ownedBakuganIds = normalizeOwnedBakuganIds(body.ownedBakuganIds ?? existing?.ownedBakuganIds);
+    // Ownership is server-authoritative: autosave may select owned items but cannot mint new ones.
+    const ownedBakuganIds = normalizeOwnedBakuganIds(existing?.ownedBakuganIds);
     const activeBakuganId = normalizeActiveBakuganId(body.activeBakuganId ?? existing?.activeBakuganId, ownedBakuganIds);
     const updated: StoredPlayer = {
       uid,
