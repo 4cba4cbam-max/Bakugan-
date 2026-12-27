@@ -171,7 +171,8 @@ async function upsertFirebaseAccount(
   }
   if (existingProfile?.usernameChangeUsed && existingProfile.username) cleanName = existingProfile.username;
   const safeWorldId = sanitizeWorldId(existingProfile?.worldId);
-  const activeCharacter = characterForGoogleAccount(isGuest ? null : auth.currentUser);
+  const accountCharacter = characterForGoogleAccount(isGuest ? null : auth.currentUser);
+  const activeCharacter = accountCharacter === 'star_mage' ? 'star_mage' : normalizeCharacterId(existingProfile?.characterId);
   const profile: PlayerProfile = existingProfile
     ? {
         ...existingProfile,
@@ -347,6 +348,7 @@ export async function loginAsGuest(
       if (res.ok && contentType.includes('application/json')) {
         const data = (await res.json()) as {
           player?: {
+            characterId?: string;
             level: number;
             xp: number;
             coins: number;
@@ -379,7 +381,7 @@ export async function loginAsGuest(
                 ? data.player.posZ
                 : 10.6,
             worldId: safeWorld,
-            characterId: 'dan_kuso',
+            characterId: normalizeCharacterId((data.player as any).characterId),
             ownedCharacterIds: Array.isArray((data.player as any).ownedCharacterIds) ? (data.player as any).ownedCharacterIds : ['dan_kuso'],
             ownedBakuganIds: Array.isArray((data.player as any).ownedBakuganIds) ? (data.player as any).ownedBakuganIds : ['dragonoid'],
             activeBakuganId: (data.player as any).activeBakuganId || 'dragonoid',
