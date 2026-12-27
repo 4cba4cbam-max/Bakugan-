@@ -22,7 +22,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
-import { normalizeCharacterId } from '../game/characters';
+import { normalizeCharacterId, characterForGoogleAccount } from '../game/characters';
 import {
   CharacterId,
   FriendMessageRecord,
@@ -147,12 +147,13 @@ async function upsertFirebaseAccount(
   }
 
   const safeWorldId = sanitizeWorldId(existingProfile?.worldId);
+  const activeCharacter = characterForGoogleAccount(isGuest ? null : auth.currentUser);
   const profile: PlayerProfile = existingProfile
     ? {
         ...existingProfile,
         username: cleanName,
         usernameLower: cleanName.toLowerCase(),
-        characterId: 'dan_kuso',
+        characterId: activeCharacter,
         isGuest,
         online: true,
         worldId: safeWorldId,
@@ -165,7 +166,7 @@ async function upsertFirebaseAccount(
             ? existingProfile.posZ
             : 10.6,
       }
-    : createDefaultProfile(uid, cleanName, 'dan_kuso', isGuest);
+    : { ...createDefaultProfile(uid, cleanName, 'dan_kuso', isGuest), characterId: activeCharacter };
 
   const rawDiscovered = Array.isArray(existingSave?.discoveredWorlds)
     ? Array.from(new Set(existingSave.discoveredWorlds.map((w) => sanitizeWorldId(w))))
