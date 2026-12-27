@@ -62,6 +62,7 @@ import {
 import { auth } from './firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { soundEngine } from './utils/sound';
+import { GAME_SERVER_WS_URL, serverApiUrl } from './services/serverUrl';
 
 function computeLevelFromXp(xp: number): number {
   return Math.max(1, Math.floor(Math.sqrt(xp / 100)) + 1);
@@ -314,7 +315,7 @@ export default function App() {
   // Refresh giant battle screens broadcast state from server REST endpoint
   const refreshArenaScreens = useCallback(async () => {
     try {
-      const res = await fetch('/api/arena/screens');
+      const res = await fetch(serverApiUrl('/api/arena/screens'));
       if (!res.ok) return;
       const data = (await res.json()) as Partial<ArenaScreensStatePayload>;
       setArenaScreensState({
@@ -340,8 +341,7 @@ export default function App() {
 
     const connectWs = () => {
       if (disposed || replacedByOtherDevice) return;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      const ws = new WebSocket(GAME_SERVER_WS_URL);
       activeWs = ws;
       wsRef.current = ws;
 
@@ -861,7 +861,7 @@ export default function App() {
     }
     try {
       const resp = await fetch(
-        `/api/arena/solo-url?uid=${encodeURIComponent(p.uid)}&username=${encodeURIComponent(p.username)}`
+        serverApiUrl(`/api/arena/solo-url?uid=${encodeURIComponent(p.uid)}&username=${encodeURIComponent(p.username)}`)
       );
       if (resp.ok) {
         const data = (await resp.json()) as { battleRoomId: string; joinUrl: string };
