@@ -1,4 +1,4 @@
-export type CharacterId = 'dan_kuso';
+export type CharacterId = 'dan_kuso' | 'star_mage';
 
 export type WorldId =
   | 'lobby'
@@ -190,6 +190,11 @@ export interface PlayerProfile {
   posZ: number;
   worldId: WorldId;
   online: boolean;
+  /** Player-owned collection, persisted with the account. */
+  ownedCharacterIds?: CharacterId[];
+  ownedBakuganIds?: string[];
+  activeBakuganId?: string;
+  usernameChangeUsed?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

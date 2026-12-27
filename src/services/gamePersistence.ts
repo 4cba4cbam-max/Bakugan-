@@ -14,6 +14,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -22,7 +23,9 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
-import { normalizeCharacterId } from '../game/characters';
+import { serverApiUrl } from './serverUrl';
+import { BAKUGAN_SHOP_MAP } from '../game/shopCatalog';
+import { normalizeCharacterId, characterForGoogleAccount } from '../game/characters';
 import {
   CharacterId,
   FriendMessageRecord,
@@ -58,6 +61,18 @@ function sanitizeWorldId(raw: unknown): WorldId {
   return typeof raw === 'string' && VALID_WORLD_IDS.has(raw) ? (raw as WorldId) : 'lobby';
 }
 
+function normalizeOwnedBakuganIds(raw: unknown): string[] {
+  const ids = Array.isArray(raw)
+    ? raw.map((id) => id === 'dragonoid' ? 'drago-ignis' : id).filter((id): id is string => typeof id === 'string' && Boolean(BAKUGAN_SHOP_MAP[id]))
+    : [];
+  return Array.from(new Set(['drago-ignis', ...ids]));
+}
+
+function normalizeActiveBakuganId(raw: unknown, owned: string[]): string {
+  const id = raw === 'dragonoid' ? 'drago-ignis' : raw;
+  return typeof id === 'string' && owned.includes(id) ? id : 'drago-ignis';
+}
+
 function createDefaultProfile(
   uid: string,
   username: string,
@@ -79,6 +94,10 @@ function createDefaultProfile(
     posZ: 10.6,
     worldId: 'lobby',
     online: true,
+    ownedCharacterIds: ['dan_kuso'],
+    ownedBakuganIds: ['drago-ignis'],
+    activeBakuganId: 'drago-ignis',
+    usernameChangeUsed: false,
   };
 }
 
@@ -95,7 +114,7 @@ function createDefaultSave(uid: string): PlayerSave {
 
 async function syncToServerApi(profile: PlayerProfile, save: PlayerSave): Promise<void> {
   try {
-    await fetch('/api/player/save', {
+    await fetch(serverApiUrl('/api/player/save'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -114,6 +133,10 @@ async function syncToServerApi(profile: PlayerProfile, save: PlayerSave): Promis
         collectedItems: save.collectedItems,
         discoveredWorlds: save.discoveredWorlds,
         questProgress: save.questProgress,
+        ownedCharacterIds: profile.ownedCharacterIds || ['dan_kuso'],
+        ownedBakuganIds: normalizeOwnedBakuganIds(profile.ownedBakuganIds),
+        activeBakuganId: normalizeActiveBakuganId(profile.activeBakuganId, normalizeOwnedBakuganIds(profile.ownedBakuganIds)),
+        usernameChangeUsed: Boolean(profile.usernameChangeUsed),
       }),
     });
   } catch {
@@ -129,7 +152,7 @@ async function upsertFirebaseAccount(
 ): Promise<{ profile: PlayerProfile; save: PlayerSave }> {
   const playerRef = doc(db, 'players', uid);
   const saveRef = doc(db, 'playerSaves', uid);
-  const cleanName = username.trim().slice(0, 24) || 'مغامر';
+  let cleanName = username.trim().slice(0, 24) || 'مغامر';
 
   let existingProfile: PlayerProfile | null = null;
   let existingSave: PlayerSave | null = null;
@@ -146,15 +169,38 @@ async function upsertFirebaseAccount(
     handleFirestoreError(err, OperationType.GET, `players/${uid}`);
   }
 
+  if (isGuest) {
+    if (existingProfile?.username) {
+      cleanName = existingProfile.username;
+    } else {
+      const counterRef = doc(db, 'counters', 'guestNames');
+      const number = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(counterRef);
+        const next = (snap.exists() ? Number(snap.data().last || 0) : 0) + 1;
+        tx.set(counterRef, { last: next });
+        return next;
+      });
+      cleanName = 'User ' + number;
+    }
+  }
+  if (existingProfile?.usernameChangeUsed && existingProfile.username) cleanName = existingProfile.username;
   const safeWorldId = sanitizeWorldId(existingProfile?.worldId);
+  const ownedBakuganIds = normalizeOwnedBakuganIds(existingProfile?.ownedBakuganIds);
+  const activeBakuganId = normalizeActiveBakuganId(existingProfile?.activeBakuganId, ownedBakuganIds);
+  const accountCharacter = characterForGoogleAccount(isGuest ? null : auth.currentUser);
+  const activeCharacter = accountCharacter === 'star_mage' ? 'star_mage' : normalizeCharacterId(existingProfile?.characterId);
   const profile: PlayerProfile = existingProfile
     ? {
         ...existingProfile,
         username: cleanName,
         usernameLower: cleanName.toLowerCase(),
-        characterId: 'dan_kuso',
+        characterId: activeCharacter,
         isGuest,
         online: true,
+        ownedCharacterIds: existingProfile.ownedCharacterIds || ['dan_kuso'],
+        ownedBakuganIds,
+        activeBakuganId,
+        usernameChangeUsed: Boolean(existingProfile.usernameChangeUsed),
         worldId: safeWorldId,
         posX:
           safeWorldId === existingProfile.worldId && typeof existingProfile.posX === 'number'
@@ -165,7 +211,7 @@ async function upsertFirebaseAccount(
             ? existingProfile.posZ
             : 10.6,
       }
-    : createDefaultProfile(uid, cleanName, 'dan_kuso', isGuest);
+    : { ...createDefaultProfile(uid, cleanName, 'dan_kuso', isGuest), characterId: activeCharacter };
 
   const rawDiscovered = Array.isArray(existingSave?.discoveredWorlds)
     ? Array.from(new Set(existingSave.discoveredWorlds.map((w) => sanitizeWorldId(w))))
@@ -200,6 +246,10 @@ async function upsertFirebaseAccount(
         posZ: profile.posZ,
         worldId: profile.worldId,
         online: true,
+        ownedCharacterIds: profile.ownedCharacterIds || ['dan_kuso'],
+        ownedBakuganIds: profile.ownedBakuganIds || ['drago-ignis'],
+        activeBakuganId: profile.activeBakuganId || 'drago-ignis',
+        usernameChangeUsed: Boolean(profile.usernameChangeUsed),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -216,6 +266,10 @@ async function upsertFirebaseAccount(
         posZ: profile.posZ,
         worldId: profile.worldId,
         online: true,
+        ownedCharacterIds: profile.ownedCharacterIds || ['dan_kuso'],
+        ownedBakuganIds: profile.ownedBakuganIds || ['drago-ignis'],
+        activeBakuganId: profile.activeBakuganId || 'drago-ignis',
+        usernameChangeUsed: Boolean(profile.usernameChangeUsed),
         updatedAt: serverTimestamp(),
       });
     }
@@ -246,7 +300,7 @@ export async function loginWithGoogle(
   const result = await signInWithPopup(auth, googleProvider);
   const { profile, save } = await upsertFirebaseAccount(
     result.user.uid,
-    username,
+    result.user.displayName?.trim() || 'Player',
     characterId,
     false
   );
@@ -261,7 +315,7 @@ export async function loginAsGuest(
     const result = await signInAnonymously(auth);
     const { profile, save } = await upsertFirebaseAccount(
       result.user.uid,
-      username,
+      '',
       characterId,
       true
     );
@@ -288,14 +342,32 @@ export async function loginAsGuest(
       guestUid = `guest_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     }
 
-    let profile = createDefaultProfile(guestUid, username, characterId, true);
+    // Android APK has no Express API server. Keep guest identity local when
+    // Firebase anonymous auth is unavailable instead of calling /api routes.
+    let guestName = '';
+    let guestRenameUsed = false;
+    try {
+      const saved = JSON.parse(localStorage.getItem(LOCAL_GUEST_KEY) || '{}') as { username?: string; usernameChangeUsed?: boolean };
+      guestName = saved.username || '';
+      guestRenameUsed = Boolean(saved.usernameChangeUsed);
+    } catch {
+      // ignore invalid local guest data
+    }
+    if (!guestName) {
+      const guestNumber = Math.floor(1000 + Math.random() * 9000);
+      guestName = 'User ' + guestNumber;
+    }
+    let profile = createDefaultProfile(guestUid, guestName, characterId, true);
+    profile.usernameChangeUsed = guestRenameUsed;
     let save = createDefaultSave(guestUid);
 
     try {
-      const res = await fetch(`/api/player/${encodeURIComponent(guestUid)}`);
-      if (res.ok) {
+      const res = await fetch(serverApiUrl(`/api/player/${encodeURIComponent(guestUid)}`));
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = (await res.json()) as {
           player?: {
+            characterId?: string;
             level: number;
             xp: number;
             coins: number;
@@ -328,7 +400,11 @@ export async function loginAsGuest(
                 ? data.player.posZ
                 : 10.6,
             worldId: safeWorld,
-            characterId: 'dan_kuso',
+            characterId: normalizeCharacterId((data.player as any).characterId),
+            ownedCharacterIds: Array.isArray((data.player as any).ownedCharacterIds) ? (data.player as any).ownedCharacterIds : ['dan_kuso'],
+            ownedBakuganIds: normalizeOwnedBakuganIds((data.player as any).ownedBakuganIds),
+            activeBakuganId: normalizeActiveBakuganId((data.player as any).activeBakuganId, normalizeOwnedBakuganIds((data.player as any).ownedBakuganIds)),
+            usernameChangeUsed: Boolean((data.player as any).usernameChangeUsed),
           };
           save = {
             uid: guestUid,
@@ -348,7 +424,7 @@ export async function loginAsGuest(
     }
 
     try {
-      localStorage.setItem(LOCAL_GUEST_KEY, JSON.stringify({ uid: guestUid }));
+      localStorage.setItem(LOCAL_GUEST_KEY, JSON.stringify({ uid: guestUid, username: guestName }));
     } catch {
       // ignore
     }
@@ -468,6 +544,10 @@ export async function autoSaveProgress(
           posZ: safeProfile.posZ,
           worldId: safeProfile.worldId,
           online: true,
+          ownedCharacterIds: safeProfile.ownedCharacterIds || ['dan_kuso'],
+          ownedBakuganIds: normalizeOwnedBakuganIds(safeProfile.ownedBakuganIds),
+          activeBakuganId: normalizeActiveBakuganId(safeProfile.activeBakuganId, normalizeOwnedBakuganIds(safeProfile.ownedBakuganIds)),
+          usernameChangeUsed: Boolean(safeProfile.usernameChangeUsed),
           updatedAt: serverTimestamp(),
         }),
         updateDoc(doc(db, 'playerSaves', safeProfile.uid), {
@@ -531,7 +611,7 @@ export async function searchPlayersByUsername(
   >();
 
   try {
-    const res = await fetch(`/api/players/search?q=${encodeURIComponent(lower)}`);
+    const res = await fetch(serverApiUrl(`/api/players/search?q=${encodeURIComponent(lower)}`));
     if (res.ok) {
       const data = (await res.json()) as {
         players?: Array<{
@@ -593,7 +673,7 @@ export async function sendFriendRequestAction(
   fromProfile: PlayerProfile,
   toPlayer: { uid: string; username: string }
 ): Promise<void> {
-  await fetch('/api/friends/request', {
+  await fetch(serverApiUrl('/api/friends/request'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -630,7 +710,7 @@ export async function respondFriendRequestAction(
   action: 'accepted' | 'declined',
   actorUid: string
 ): Promise<void> {
-  await fetch('/api/friends/respond', {
+  await fetch(serverApiUrl('/api/friends/respond'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ requestId: request.id, action, actorUid }),
@@ -691,7 +771,7 @@ export async function sendFriendMessageAction(
   text: string,
   kind: 'chat' | 'emote' | 'gift'
 ): Promise<void> {
-  await fetch('/api/friends/message', {
+  await fetch(serverApiUrl('/api/friends/message'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -726,7 +806,7 @@ export async function fetchServerFriendsState(uid: string): Promise<{
   friends: FriendRecord[];
   messages: FriendMessageRecord[];
 }> {
-  const res = await fetch(`/api/friends/${encodeURIComponent(uid)}`);
+  const res = await fetch(serverApiUrl(`/api/friends/${encodeURIComponent(uid)}`));
   if (!res.ok) {
     return { incomingRequests: [], outgoingRequests: [], friends: [], messages: [] };
   }
@@ -884,4 +964,77 @@ export function subscribeFirestoreSocial(
   return () => {
     unsubs.forEach((u) => u());
   };
+}
+
+
+/** Rename through the authoritative server endpoint; the server enforces uniqueness and the one-time limit. */
+export async function changeUsernameOnce(
+  mode: PersistenceMode,
+  profile: PlayerProfile,
+  nextUsername: string
+): Promise<PlayerProfile> {
+  const cleanName = nextUsername.trim().normalize('NFC');
+  const usernameLower = cleanName.toLocaleLowerCase();
+  if (mode === 'firebase' && auth.currentUser) {
+    const matches = await getDocs(query(collection(db, 'players'), where('usernameLower', '==', usernameLower), limit(2)));
+    if (matches.docs.some((match) => match.id !== profile.uid)) {
+      throw new Error('هذا الاسم مستخدم، اختر اسماً آخر');
+    }
+  }
+  const response = await fetch(serverApiUrl('/api/player/rename'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uid: profile.uid, username: cleanName }),
+  });
+  const payload = await response.json().catch(() => ({})) as { error?: string; player?: { username?: string; usernameChangeUsed?: boolean } };
+  if (!response.ok || !payload.player?.username) {
+    throw new Error(payload.error || 'تعذر تغيير الاسم');
+  }
+  const updated = { ...profile, username: payload.player.username, usernameLower: payload.player.username.toLowerCase(), usernameChangeUsed: true };
+  if (mode === 'server_guest') {
+    try { localStorage.setItem(LOCAL_GUEST_KEY, JSON.stringify({ uid: profile.uid, username: updated.username, usernameChangeUsed: true })); } catch { /* local persistence is best effort */ }
+  }
+  if (mode === 'firebase' && auth.currentUser) {
+    await updateDoc(doc(db, 'players', profile.uid), {
+      username: updated.username,
+      usernameLower: updated.usernameLower,
+      usernameChangeUsed: true,
+      updatedAt: serverTimestamp(),
+    });
+  }
+  return updated;
+}
+
+
+/** Purchase a real, server-catalogued Bakugan. The server owns the price and coin deduction. */
+export async function purchaseBakuganOnce(
+  mode: PersistenceMode,
+  profile: PlayerProfile,
+  itemId: string
+): Promise<PlayerProfile> {
+  const response = await fetch(serverApiUrl('/api/store/purchase'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uid: profile.uid, itemId }),
+  });
+  const payload = await response.json().catch(() => ({})) as {
+    error?: string;
+    player?: { coins?: number; ownedBakuganIds?: string[]; activeBakuganId?: string };
+  };
+  if (!response.ok || !payload.player) throw new Error(payload.error || 'تعذر إتمام عملية الشراء');
+  const updated: PlayerProfile = {
+    ...profile,
+    coins: typeof payload.player.coins === 'number' ? payload.player.coins : profile.coins,
+    ownedBakuganIds: Array.isArray(payload.player.ownedBakuganIds) ? payload.player.ownedBakuganIds : profile.ownedBakuganIds || ['drago-ignis'],
+    activeBakuganId: payload.player.activeBakuganId || profile.activeBakuganId || 'drago-ignis',
+  };
+  if (mode === 'firebase' && auth.currentUser) {
+    await updateDoc(doc(db, 'players', profile.uid), {
+      coins: updated.coins,
+      ownedBakuganIds: updated.ownedBakuganIds,
+      activeBakuganId: updated.activeBakuganId,
+      updatedAt: serverTimestamp(),
+    });
+  }
+  return updated;
 }

@@ -22,23 +22,15 @@ export function OpeningScreen({ onComplete }: OpeningScreenProps) {
   }, [onComplete]);
 
   return (
-    <main className="bakugan-opening" aria-label="شاشة بداية لعبة باكوغان">
+    <main className="bakugan-opening" aria-label="شاشة بداية اللعبة">
       <div className="opening-art" />
       <div className="opening-vignette" />
       <div className="opening-energy opening-energy-one" />
       <div className="opening-energy opening-energy-two" />
-      <div className="opening-brand">
-        <div className="opening-kicker">THE BATTLE BEGINS</div>
-        <div className="opening-logo">BAKUGAN</div>
-        <div className="opening-subtitle">BATTLE • EVOLUTION • LEGENDS</div>
-      </div>
-      <div className="opening-loader">
-        <div className="opening-loader-row">
-          <span>جاري تهيئة عالم باكوغان</span>
-          <span className="opening-percent">{progress}%</span>
+      <div className="opening-loader opening-loader-minimal" aria-label={`Loading ${progress}%`}>
+        <div className="opening-track opening-track-minimal">
+          <div className="opening-fill opening-fill-minimal" style={{ width: `${progress}%` }} />
         </div>
-        <div className="opening-track"><div className="opening-fill" style={{ width: `${progress}%` }} /></div>
-        <div className="opening-tip">استعد للمعركة، أيها المقاتل</div>
       </div>
     </main>
   );

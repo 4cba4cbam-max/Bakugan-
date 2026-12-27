@@ -114,6 +114,8 @@ export function createContactShadow(radius = 0.72): THREE.Mesh {
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.y = 0.02;
+  // Use the character's directional shadow, not a circular contact decal.
+  mesh.visible = false;
   return mesh;
 }
 
@@ -126,7 +128,7 @@ export interface CharacterModelRig {
   rightArm: THREE.Group;
   cape: THREE.Mesh;
   companionOrb: THREE.Group;
-  updateAnimation?: (moving: boolean, walkCycle: number, nowMs: number, dt: number) => void;
+  updateAnimation?: (moving: boolean, walkCycle: number, nowMs: number, dt: number, running?: boolean) => void;
 }
 
 function createBakuganSphere(
@@ -480,7 +482,11 @@ export function createCharacterMesh(_rawCharId: CharacterId): CharacterModelRig 
     companionOrb,
   };
 
-  attachDan3DModelAsync(rig);
+  if (_rawCharId === 'star_mage') {
+    attachSolModelAsync(rig);
+  } else {
+    attachDan3DModelAsync(rig);
+  }
 
   return rig;
 }
@@ -808,40 +814,43 @@ function attachDan3DModelAsync(rig: CharacterModelRig): void {
       rig.bodyPivot.add(modelRoot);
       rig.bodyPivot.visible = true;
 
-      rig.updateAnimation = (moving: boolean, walkCycle: number, nowMs: number, dt: number) => {
-        const blend = Math.min(1, dt * 11);
+      rig.updateAnimation = (moving: boolean, walkCycle: number, nowMs: number, dt: number, running = false) => {
+        const blend = 1 - Math.exp(-dt * 9);
         if (moving) {
           const swing = Math.sin(walkCycle);
           const opposite = Math.cos(walkCycle);
           const bounce = Math.abs(opposite);
+          const liftL = Math.max(0, opposite);
+          const liftR = Math.max(0, -opposite);
 
           // A softer, more grounded run cycle: hips, chest and head counter-balance
           // instead of moving as one rigid block.
-          hips.position.y += (hipsBaseY + bounce * 3.2 * s - hips.position.y) * blend;
+          hips.position.y += (hipsBaseY + bounce * 1.5 * s - hips.position.y) * blend;
           hips.rotation.y += (swing * 0.055 - hips.rotation.y) * blend;
           hips.rotation.z += (opposite * 0.025 - hips.rotation.z) * blend;
-          chest.rotation.x += (0.055 + bounce * 0.018 - chest.rotation.x) * blend;
+          chest.rotation.x += ((running ? 0.16 : 0.075) + bounce * 0.012 - chest.rotation.x) * blend;
           chest.rotation.y += (-swing * 0.075 - chest.rotation.y) * blend;
           chest.rotation.z += (-opposite * 0.018 - chest.rotation.z) * blend;
           head.rotation.x += (-0.035 - head.rotation.x) * blend;
           head.rotation.y += (-swing * 0.025 - head.rotation.y) * blend;
 
           // Legs: -x rotates thigh forward (+Z), +x bends knee backward (-Z)
-          const targetThighL = swing * 0.7;
-          const targetThighR = -swing * 0.7;
-          const targetShinL = Math.max(0.04, -swing * 0.72 + 0.22);
-          const targetShinR = Math.max(0.04, swing * 0.72 + 0.22);
+          const stride = running ? 0.86 : 0.62;
+          const targetThighL = swing * stride - liftL * 0.12;
+          const targetThighR = -swing * stride - liftR * 0.12;
+          const targetShinL = 0.06 + liftL * 0.48;
+          const targetShinR = 0.06 + liftR * 0.48;
 
           thighL.rotation.x += (targetThighL - thighL.rotation.x) * blend;
           thighR.rotation.x += (targetThighR - thighR.rotation.x) * blend;
           shinL.rotation.x += (targetShinL - shinL.rotation.x) * blend;
           shinR.rotation.x += (targetShinR - shinR.rotation.x) * blend;
-          footL.rotation.x += (-targetShinL * 0.35 - footL.rotation.x) * blend;
-          footR.rotation.x += (-targetShinR * 0.35 - footR.rotation.x) * blend;
+          footL.rotation.x += (-targetShinL * 0.35 - swing * 0.12 - footL.rotation.x) * blend;
+          footR.rotation.x += (-targetShinR * 0.35 + swing * 0.12 - footR.rotation.x) * blend;
 
           // Arms swing opposite to legs
-          upperArmL.rotation.x += (0.2 + swing * 0.58 - upperArmL.rotation.x) * blend;
-          upperArmR.rotation.x += (0.2 - swing * 0.58 - upperArmR.rotation.x) * blend;
+          upperArmL.rotation.x += (0.2 - swing * 0.42 - upperArmL.rotation.x) * blend;
+          upperArmR.rotation.x += (0.2 + swing * 0.42 - upperArmR.rotation.x) * blend;
           upperArmL.rotation.y += (0.18 + opposite * 0.035 - upperArmL.rotation.y) * blend;
           upperArmR.rotation.y += (-0.18 - opposite * 0.035 - upperArmR.rotation.y) * blend;
           upperArmL.rotation.z += (1.02 - upperArmL.rotation.z) * blend;
@@ -947,6 +956,34 @@ export function createPortal3DMesh(portal: PortalDef): {
   group.position.set(portal.x, 0, portal.z);
   group.rotation.y = portal.rotationY;
   group.scale.setScalar(0.92);
+
+  if (portal.targetWorldId === 'hidden') {
+    // A flat, walk-through time rift, not an upright doorway.
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+    // Jagged black fissure with branching cracks, painted on the ground.
+    const polygon = (pts: number[][], fill: string) => {
+      ctx.beginPath();
+      pts.forEach(([x,y], i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+      ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+    };
+    polygon([[18,151],[64,122],[86,127],[111,95],[130,111],[158,77],[172,94],[236,60],[193,113],[170,115],[143,151],[122,139],[94,166],[72,151]], '#000000');
+    polygon([[80,130],[52,91],[91,119],[108,121]], '#09090c');
+    polygon([[135,137],[161,177],[150,143],[167,137]], '#050508');
+    polygon([[164,94],[152,48],[177,87]], '#08080c');
+    const tex = new THREE.CanvasTexture(canvas);
+    const vortex = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({
+      map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2,
+    }));
+    vortex.rotation.x = -Math.PI / 2;
+    vortex.position.y = 0.07;
+    group.add(vortex);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.01, 0.02, 3), new THREE.MeshBasicMaterial({visible: false}));
+    group.add(ring);
+    return { group, vortex, ring };
+  }
 
   const stoneMat = new THREE.MeshStandardMaterial({
     color: 0x1e293b,
@@ -1954,3 +1991,40 @@ export function createHydranoidContainmentChamber(isSoftwareGl: boolean): Hydran
 }
 
 
+
+/** Sol uses its own GLB and animations, independent of the Dan skeleton. */
+function attachSolModelAsync(rig: CharacterModelRig): void {
+  void import('three/addons/loaders/GLTFLoader.js')
+    .then(({ GLTFLoader }) => new GLTFLoader().loadAsync('/models/birds/sol.glb'))
+    .then((gltf) => {
+      if (rig.group.userData.disposed) return;
+      const model = gltf.scene;
+      model.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(model);
+      const size = bounds.getSize(new THREE.Vector3());
+      const center = bounds.getCenter(new THREE.Vector3());
+      const scale = 1.9 / Math.max(size.y, 0.001);
+      const holder = new THREE.Group();
+      holder.scale.setScalar(scale);
+      model.position.x -= center.x;
+      model.position.y -= bounds.min.y;
+      model.position.z -= center.z;
+      model.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+      });
+      holder.add(model);
+      rig.bodyPivot.clear();
+      rig.bodyPivot.add(holder);
+      rig.bodyPivot.visible = true;
+      const mixer = new THREE.AnimationMixer(model);
+      if (gltf.animations.length) mixer.clipAction(gltf.animations[0]).play();
+      rig.updateAnimation = (_moving, _cycle, _now, dt) => mixer.update(dt);
+    })
+    .catch((err) => {
+      console.error('Sol model failed to load; using Dan:', err);
+      attachDan3DModelAsync(rig);
+    });
+}

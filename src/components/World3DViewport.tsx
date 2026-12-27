@@ -68,6 +68,7 @@ function clampToRealmBounds(
 }
 
 interface World3DViewportProps {
+  graphicsQuality?: 'low' | 'high';
   worldId: WorldId;
   characterId: CharacterId;
   username: string;
@@ -118,6 +119,50 @@ function detectSoftwareGl(): boolean {
   }
 }
 
+// Spatial broad phase for static world collision meshes. Large meshes remain
+// in the global list so their full geometry is still tested.
+type ColliderGrid = { length: number; cells: Map<string, THREE.Object3D[]>; global: THREE.Object3D[] };
+const colliderGrids = new WeakMap<THREE.Object3D[], ColliderGrid>();
+const COLLIDER_CELL_SIZE = 16;
+function nearbyColliders(meshes: THREE.Object3D[], x: number, z: number): THREE.Object3D[] {
+  let grid = colliderGrids.get(meshes);
+  if (!grid || grid.length !== meshes.length) {
+    grid = { length: meshes.length, cells: new Map(), global: [] };
+    for (const obj of meshes) {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+        grid.global.push(obj);
+        continue;
+      }
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      const local = mesh.geometry.boundingBox;
+      if (!local || local.isEmpty()) { grid.global.push(obj); continue; }
+      const bounds = local.clone().applyMatrix4(mesh.matrixWorld);
+      const x0 = Math.floor(bounds.min.x / COLLIDER_CELL_SIZE);
+      const x1 = Math.floor(bounds.max.x / COLLIDER_CELL_SIZE);
+      const z0 = Math.floor(bounds.min.z / COLLIDER_CELL_SIZE);
+      const z1 = Math.floor(bounds.max.z / COLLIDER_CELL_SIZE);
+      if (!Number.isFinite(x0 + x1 + z0 + z1) || (x1 - x0 + 1) * (z1 - z0 + 1) > 64) {
+        grid.global.push(obj);
+        continue;
+      }
+      for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
+        const key = ix + ',' + iz;
+        const cell = grid.cells.get(key);
+        if (cell) cell.push(obj); else grid.cells.set(key, [obj]);
+      }
+    }
+    colliderGrids.set(meshes, grid);
+  }
+  const result = grid.global.slice();
+  const seen = new Set(result);
+  // Include neighboring cells to cover movement and floor rays.
+  for (let ix = Math.floor((x - 2) / COLLIDER_CELL_SIZE); ix <= Math.floor((x + 2) / COLLIDER_CELL_SIZE); ix++)
+    for (let iz = Math.floor((z - 2) / COLLIDER_CELL_SIZE); iz <= Math.floor((z + 2) / COLLIDER_CELL_SIZE); iz++)
+      for (const obj of grid.cells.get(ix + ',' + iz) || []) if (!seen.has(obj)) { seen.add(obj); result.push(obj); }
+  return result;
+}
+
 function disposeObject3D(root: THREE.Object3D) {
   root.userData.disposed = true;
   root.traverse((obj) => {
@@ -144,6 +189,7 @@ function disposeObject3D(root: THREE.Object3D) {
 
 export const World3DViewport: React.FC<World3DViewportProps> = ({
   worldId,
+  graphicsQuality = 'high',
   characterId,
   username,
   spawnPos,
@@ -163,12 +209,16 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
   onPositionCommit,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  // Shared by renderer setup and asynchronous world/texture loading callbacks.
+  const isMobilePerformanceMode = typeof window !== 'undefined' &&
+    window.matchMedia('(max-width: 760px), (pointer: coarse)').matches;
   const [labels, setLabels] = useState<FloatingLabel[]>([]);
   const [modelLoading, setModelLoading] = useState(() => Boolean(REALMS[worldId]?.worldModelUrl));
   const [modelProgress, setModelProgress] = useState<number | null>(() =>
     REALMS[worldId]?.worldModelUrl ? 0 : null
   );
   const [modelError, setModelError] = useState(false);
+  const [worldLoadDetail, setWorldLoadDetail] = useState('');
   const [reloadNonce, setReloadNonce] = useState(0);
   const [dragVisual, setDragVisual] = useState<{
     active: boolean;
@@ -177,6 +227,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     cx: number;
     cy: number;
   }>({ active: false, ox: 0, oy: 0, cx: 0, cy: 0 });
+  const joystickRef = useRef({ pointerId: -1, x: 0, y: 0 });
+  const [stick, setStick] = useState({ x: 0, y: 0 });
   const [guideAngleDeg, setGuideAngleDeg] = useState<number | null>(null);
 
   // Latest props synced into refs for 60fps loop without re-creating renderer
@@ -252,8 +304,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       playerStateRef.current.portalCooldownUntil = Date.now() + 1600;
       if (threeCtxRef.current) {
         const isIndoor = Boolean(realm?.worldModelUrl?.toLowerCase().endsWith('.obj'));
-        const camD = realm?.indoorCamera?.dist ?? (isIndoor ? 5.3 : 12.2);
-        const camH = realm?.indoorCamera?.height ?? (isIndoor ? 2.5 : 5.8);
+        const camD = realm?.indoorCamera?.dist ?? (isIndoor ? 1.35 : 1.35);
+        const camH = realm?.indoorCamera?.height ?? (isIndoor ? 1.85 : 1.85);
         threeCtxRef.current.cameraYaw = 0;
         threeCtxRef.current.cameraPitch = 0;
         threeCtxRef.current.lastManualOrbitAt = 0;
@@ -303,8 +355,6 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
     const isSoftwareGl = detectSoftwareGl();
     // Mobile GPUs benefit from a lower render scale; the baked city already contains its lighting.
-    const isMobilePerformanceMode =
-      window.matchMedia('(max-width: 760px), (pointer: coarse)').matches;
     const renderer = new THREE.WebGLRenderer({
       // Keep edge smoothing on modern phones; software renderers stay on the safe path.
       antialias: !isSoftwareGl,
@@ -314,7 +364,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     });
     // A little more internal resolution noticeably sharpens character edges and textures
     // without forcing a full 2x render on mid-range Android GPUs.
-    const pixelRatioLimit = isMobilePerformanceMode ? 1.25 : 1.6;
+    const pixelRatioLimit = graphicsQuality === 'low' ? 1 : (isMobilePerformanceMode ? 1.5 : 1.6);
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, pixelRatioLimit));
     renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -334,7 +384,9 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     scene.environment = envTarget.texture;
     pmrem.dispose();
 
-    THREE.Cache.enabled = true;
+    // Avoid retaining a second copy of large world assets in the WebView cache.
+    THREE.Cache.enabled = false;
+    THREE.Cache.clear();
 
     const camera = new THREE.PerspectiveCamera(
       52,
@@ -350,10 +402,11 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     keyLight.position.set(22, 34, 18);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
-      keyLight.shadow.mapSize.set(isMobilePerformanceMode ? 768 : 1536, isMobilePerformanceMode ? 768 : 1536);
+      const shadowSize = graphicsQuality === 'low' ? 512 : (isMobilePerformanceMode ? 1024 : 1536);
+      keyLight.shadow.mapSize.set(shadowSize, shadowSize);
       keyLight.shadow.camera.near = 2;
       keyLight.shadow.camera.far = 140;
-      const d = 52;
+      const d = isMobilePerformanceMode ? 14 : 32;
       keyLight.shadow.camera.left = -d;
       keyLight.shadow.camera.right = d;
       keyLight.shadow.camera.top = d;
@@ -388,7 +441,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     tapRing.visible = false;
     scene.add(tapRing);
 
-    camera.position.set(playerStateRef.current.x, 5.8, playerStateRef.current.z + 12.2);
+    camera.position.set(playerStateRef.current.x, 1.85, playerStateRef.current.z + 1.35);
     camera.lookAt(playerStateRef.current.x, 1.55, playerStateRef.current.z - 1.1);
 
     threeCtxRef.current = {
@@ -423,6 +476,16 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
     // Input state
     const keysPressed = new Set<string>();
+    const resetMovement = () => {
+      keysPressed.clear();
+      joystickRef.current = { pointerId: -1, x: 0, y: 0 };
+      setStick({ x: 0, y: 0 });
+      playerStateRef.current.tapTarget = null;
+      playerStateRef.current.moving = false;
+    };
+    const resetWhenHidden = () => { if (document.hidden) resetMovement(); };
+    window.addEventListener('blur', resetMovement);
+    document.addEventListener('visibilitychange', resetWhenHidden);
     const dragState = {
       active: false,
       pointerId: -1,
@@ -455,13 +518,15 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
         dragState.pointerId = e.pointerId;
         dragState.mode = 'orbit';
         dragState.lastOrbitX = e.clientX;
+        dragState.cy = e.clientY;
         dragState.movedPx = 0;
         return;
       }
       if (e.button !== 0) return;
       dragState.active = true;
       dragState.pointerId = e.pointerId;
-      dragState.mode = 'walk';
+      dragState.mode = 'orbit';
+      dragState.lastOrbitX = e.clientX;
       dragState.ox = e.clientX;
       dragState.oy = e.clientY;
       dragState.cx = e.clientX;
@@ -473,10 +538,11 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       if (!dragState.active || e.pointerId !== dragState.pointerId) return;
       if (dragState.mode === 'orbit') {
         const dx = e.clientX - dragState.lastOrbitX;
+        dragState.movedPx += Math.hypot(dx, e.clientY - dragState.cy);
         dragState.lastOrbitX = e.clientX;
         if (threeCtxRef.current) {
           threeCtxRef.current.cameraYaw -= dx * 0.006;
-          threeCtxRef.current.cameraPitch = Math.max(-1.2, Math.min(1.2, threeCtxRef.current.cameraPitch + (e.clientY - dragState.cy) * 0.005));
+          threeCtxRef.current.cameraPitch = Math.max(-0.55, Math.min(0.65, threeCtxRef.current.cameraPitch + (e.clientY - dragState.cy) * 0.005));
           dragState.cy = e.clientY;
           threeCtxRef.current.lastManualOrbitAt = performance.now();
         }
@@ -501,7 +567,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
     const onPointerUp = (e: PointerEvent) => {
       if (!dragState.active || e.pointerId !== dragState.pointerId) return;
-      const wasTap = dragState.mode === 'walk' && dragState.movedPx <= 10;
+      const wasTap = e.type !== 'pointercancel' && dragState.movedPx <= 10 && e.button !== 2;
       dragState.active = false;
       setDragVisual((prev) => (prev.active ? { ...prev, active: false } : prev));
 
@@ -655,6 +721,19 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       const ps = playerStateRef.current;
       const charDef = CHARACTER_MAP[normalizeCharacterId(charIdRef.current)];
 
+      // Standard browser Gamepad API: left stick moves, right stick orbits.
+      const pad = Array.from(navigator.getGamepads?.() ?? []).find(p => p && p.connected);
+      const deadzone = (v: number) => Math.abs(v) < 0.16 ? 0 : Math.sign(v) * (Math.abs(v) - 0.16) / 0.84;
+      const padX = pad ? deadzone(pad.axes[0] ?? 0) : 0;
+      const padY = pad ? deadzone(pad.axes[1] ?? 0) : 0;
+      const lookX = pad ? deadzone(pad.axes[2] ?? 0) : 0;
+      const lookY = pad ? deadzone(pad.axes[3] ?? 0) : 0;
+      if (lookX || lookY) {
+        ctx.cameraYaw -= lookX * 2.5 * dt;
+        ctx.cameraPitch = Math.max(-0.55, Math.min(0.65, ctx.cameraPitch + lookY * 1.7 * dt));
+        ctx.lastManualOrbitAt = now;
+      }
+
       // Camera orbit via Q/E
       if (keysPressed.has('q')) {
         ctx.cameraYaw += 1.6 * dt;
@@ -677,6 +756,13 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       if (keysPressed.has('d') || keysPressed.has('arrowright')) kbRight += 1;
       if (keysPressed.has('a') || keysPressed.has('arrowleft')) kbRight -= 1;
 
+      const stickInput = joystickRef.current;
+      if (stickInput.pointerId !== -1) {
+        kbRight += stickInput.x;
+        kbForward -= stickInput.y;
+      }
+      kbRight += padX;
+      kbForward -= padY;
       const sinYaw = Math.sin(ctx.cameraYaw);
       const cosYaw = Math.cos(ctx.cameraYaw);
 
@@ -719,7 +805,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
       const moveLen = Math.hypot(moveX, moveZ);
       const isMoving = moveLen > 0.01;
-      const baseSpeed = 15 * charDef.speedBonus;
+      const running = isMoving && (keysPressed.has('shift') || Math.hypot(stickInput.x, stickInput.y) > 0.88 || Math.hypot(padX, padY) > 0.88);
+      const baseSpeed = 15 * charDef.speedBonus * Math.min(1, moveLen) * (running ? 1.35 : 1);
 
       if (isMoving) {
         const nx = moveX / moveLen;
@@ -769,6 +856,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
         // Collide & step smoothly against loaded 3D GLB world meshes (if active)
         if (ctx.worldColliderMeshes.length > 0) {
+          const localColliders = nearbyColliders(ctx.worldColliderMeshes, ps.x, ps.z);
           // Independent X and Z wall-slide tests at shoulder/chest height so gentle shore ramps are climbable
           if (Math.abs(nextX - ps.x) > 0.0005) {
             moveRayOrigin.set(ps.x, ps.y + 0.95, ps.z);
@@ -776,7 +864,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
             moveRaycaster.near = 0.05;
             moveRaycaster.far = 0.75;
             moveRaycaster.set(moveRayOrigin, moveRayDir);
-            const xHits = moveRaycaster.intersectObjects(ctx.worldColliderMeshes, false);
+            const xHits = moveRaycaster.intersectObjects(localColliders, false);
             if (xHits.length > 0 && xHits[0].distance < 0.58) {
               nextX = ps.x;
             }
@@ -787,7 +875,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
             moveRaycaster.near = 0.05;
             moveRaycaster.far = 0.75;
             moveRaycaster.set(moveRayOrigin, moveRayDir);
-            const zHits = moveRaycaster.intersectObjects(ctx.worldColliderMeshes, false);
+            const zHits = moveRaycaster.intersectObjects(localColliders, false);
             if (zHits.length > 0 && zHits[0].distance < 0.58) {
               nextZ = ps.z;
             }
@@ -797,7 +885,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           moveRaycaster.near = 0.05;
           moveRaycaster.far = 4.0;
           moveRaycaster.set(moveRayOrigin, downRayDir);
-          const floorHits = moveRaycaster.intersectObjects(ctx.worldColliderMeshes, false);
+          const floorHits = moveRaycaster.intersectObjects(localColliders, false);
           let targetY = 0;
           for (const hit of floorHits) {
             if (hit.point.y <= ps.y + 1.1 && hit.point.y > targetY) {
@@ -823,7 +911,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         ps.facing += diff * Math.min(1, dt * 12);
-        ps.walkCycle += dt * 12;
+        ps.walkCycle += dt * (running ? 16 : 10);
       } else if (ps.y > 0.01 && ctx.worldColliderMeshes.length === 0) {
         ps.y += (0 - ps.y) * Math.min(1, dt * 10);
       }
@@ -835,7 +923,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       ctx.localRig.group.position.set(ps.x, ps.y, ps.z);
       ctx.localRig.group.rotation.y = ps.facing;
       if (ctx.localRig.updateAnimation) {
-        ctx.localRig.updateAnimation(isMoving, ps.walkCycle, now, dt);
+        ctx.localRig.updateAnimation(isMoving, ps.walkCycle, now, dt, running);
       } else if (isMoving) {
         const swing = Math.sin(ps.walkCycle) * 0.62;
         ctx.localRig.leftLeg.rotation.x = swing;
@@ -883,8 +971,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
       // Smooth 3rd-person camera follow + wall occlusion prevention
       const isIndoorObj = Boolean(realm.worldModelUrl?.toLowerCase().endsWith('.obj'));
-      const camDist = realm.indoorCamera?.dist ?? (isIndoorObj ? 5.3 : 12.2);
-      const camHeight = ps.y + (realm.indoorCamera?.height ?? (isIndoorObj ? 2.5 : 5.8));
+      const camDist = (realm.indoorCamera?.dist ?? 1.35) + (running ? 0.65 : 0);
+      const camHeight = ps.y + (realm.indoorCamera?.height ?? 1.85) + (running ? 0.15 : 0) + Math.sin(ctx.cameraPitch) * camDist;
       camDesiredPos.set(
         ps.x + Math.sin(ctx.cameraYaw) * camDist,
         camHeight,
@@ -900,17 +988,17 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           moveRaycaster.far = fullCamDist;
           moveRaycaster.set(camRayOrigin, camRayDir);
           const camHits = moveRaycaster.intersectObjects(ctx.worldColliderMeshes, false);
-          if (camHits.length > 0 && camHits[0].distance > 2.2) {
-            const safeDist = Math.max(2.2, camHits[0].distance - 0.5);
+          if (camHits.length > 0 && camHits[0].distance > 0.35) {
+            const safeDist = Math.max(0.25, camHits[0].distance - 0.2);
             camDesiredPos.copy(camRayOrigin).addScaledVector(camRayDir, safeDist);
           }
         }
       }
       ctx.camera.position.lerp(camDesiredPos, 1 - Math.exp(-8.5 * dt));
       camLookAt.set(
-        ps.x + Math.sin(ps.facing) * 1.1,
+        ps.x - Math.sin(ctx.cameraYaw) * 0.45,
         ps.y + 1.55,
-        ps.z + Math.cos(ps.facing) * 1.1
+        ps.z - Math.cos(ctx.cameraYaw) * 0.45
       );
       ctx.camera.lookAt(camLookAt);
 
@@ -1037,6 +1125,19 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           if (dist < triggerDist) {
             ps.portalCooldownUntil = Date.now() + 1800;
             ps.tapTarget = null;
+            if (portal.targetWorldId === 'hidden' && mountRef.current) {
+              // Brief screen disturbance as the player falls through the rift.
+              mountRef.current.animate(
+                [
+                  { transform: 'translate(0, 0)', filter: 'brightness(1)' },
+                  { transform: 'translate(-5px, 3px)', filter: 'brightness(1.5)' },
+                  { transform: 'translate(5px, -3px)', filter: 'brightness(0.8)' },
+                  { transform: 'translate(-3px, -2px)', filter: 'brightness(1.3)' },
+                  { transform: 'translate(0, 0)', filter: 'brightness(1)' },
+                ],
+                { duration: 480, easing: 'ease-out' }
+              );
+            }
             callbacksRef.current.onEnterPortal(portal);
             break;
           }
@@ -1134,22 +1235,6 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           if (sx < -80 || sx > w + 80 || sy < -60 || sy > h + 60) return null;
           return { x: sx, y: sy };
         };
-
-        for (const pEntry of ctx.portals) {
-          const p = pEntry.def;
-          const portalScale = pEntry.group.scale.y || 1;
-          const pt = projectToScreen(p.x, pEntry.group.position.y + 4.95 * portalScale, p.z);
-          if (pt) {
-            nextLabels.push({
-              key: `portal_${p.id}`,
-              x: pt.x,
-              y: pt.y,
-              text: p.labelAr,
-              subtext: p.subtitleAr,
-              tone: 'portal',
-            });
-          }
-        }
 
         for (const nEntry of ctx.npcs) {
           const npc = nEntry.def;
@@ -1261,6 +1346,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       destroyed = true;
       cancelAnimationFrame(rafId);
       if (timeoutId) clearTimeout(timeoutId);
+      window.removeEventListener('blur', resetMovement);
+      document.removeEventListener('visibilitychange', resetWhenHidden);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       canvasEl.removeEventListener('pointerdown', onPointerDown);
@@ -1274,14 +1361,17 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       disposeObject3D(remoteGroup);
       disposeObject3D(localRig.group);
       disposeObject3D(tapRing);
+      scene.environment = null;
       envTarget.dispose();
+      THREE.Cache.clear();
+      renderer.renderLists.dispose();
       renderer.dispose();
       if (canvasEl.parentNode === container) {
         container.removeChild(canvasEl);
       }
       threeCtxRef.current = null;
     };
-  }, []);
+  }, [graphicsQuality]);
 
   // Keep refs of current worldId and characterId for the tick loop
   const worldIdRef = useRef<WorldId>(worldId);
@@ -1624,7 +1714,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
               const map = phong.map || null;
               if (map) {
                 map.colorSpace = THREE.SRGBColorSpace;
-                map.anisotropy = Math.min(8, maxAniso);
+                map.anisotropy = Math.min(isMobilePerformanceMode ? 4 : 8, maxAniso);
                 map.needsUpdate = true;
               }
               const col = phong.color ? phong.color.clone() : new THREE.Color(0xffffff);
@@ -1688,8 +1778,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
             const isSand = !isBakedCity && upperName.includes('sand');
 
             if (!ctx.isSoftwareGl && !isSky) {
-              mesh.receiveShadow = true;
-              mesh.castShadow = !isSand && !isBakedCity;
+              mesh.receiveShadow = !ctx.isSoftwareGl;
+              mesh.castShadow = !isSand && (!isMobilePerformanceMode || isBakedCity);
             }
 
             if (isSky) {
@@ -1747,13 +1837,13 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
                 }
                 if (isBakedCity && 'envMapIntensity' in mat) {
                   const stdMat = mat as THREE.MeshStandardMaterial;
-                  stdMat.envMapIntensity = 0.45;
+                  // Keep the baked city lighting and original material colors intact.
                   if (stdMat.emissiveMap) {
-                    stdMat.emissiveIntensity = 1.15;
-                    stdMat.emissiveMap.anisotropy = Math.min(8, maxAniso);
+                    // Preserve the exported emissive intensity.
+                    stdMat.emissiveMap.anisotropy = Math.min(isMobilePerformanceMode ? 4 : 8, maxAniso);
                   }
                   if (stdMat.map) {
-                    stdMat.map.anisotropy = Math.min(8, maxAniso);
+                    stdMat.map.anisotropy = Math.min(isMobilePerformanceMode ? 4 : 8, maxAniso);
                   }
                 }
               }
@@ -1834,8 +1924,12 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           const top = Math.max(12, bounds.max.y + 2);
           let best: { x: number; y: number; z: number } | null = null;
           let bestScore = Infinity;
-          for (let x = bounds.min.x + radius; x <= bounds.max.x - radius; x += 4) {
-            for (let z = bounds.min.z + radius; z <= bounds.max.z - radius; z += 4) {
+          // Bound the plaza search to nearby candidates instead of scanning the entire city.
+          const originX = realm.spawnX ?? 0;
+          const originZ = realm.spawnZ ?? 0;
+          const searchRadius = 32;
+          for (let x = Math.max(bounds.min.x + radius, originX - searchRadius); x <= Math.min(bounds.max.x - radius, originX + searchRadius); x += 8) {
+            for (let z = Math.max(bounds.min.z + radius, originZ - searchRadius); z <= Math.min(bounds.max.z - radius, originZ + searchRadius); z += 8) {
               const score = Math.hypot(x - (realm.spawnX ?? 0), z - (realm.spawnZ ?? 0));
               if (score >= bestScore) continue;
               let floor: number | null = null;
@@ -1888,17 +1982,11 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           ctx.worldMixers.push(mixer);
         }
 
-        if (!ctx.isSoftwareGl) {
-          ctx.renderer.compile(ctx.scene, ctx.camera);
-        }
+        // Do not block entry on a synchronous full-scene shader compile.
+        // The renderer compiles materials on demand during the first frames.
         setModelProgress(100);
-        void preloadDanTemplate()
-          .catch(() => undefined)
-          .finally(() => {
-            if (loadEpoch === worldLoadEpochRef.current) {
-              setModelLoading(false);
-            }
-          });
+        setModelLoading(false);
+        void preloadDanTemplate().catch(() => undefined);
       };
 
       if (isObjModel) {
@@ -1958,9 +2046,11 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
             (err) => {
               if (loadEpoch !== worldLoadEpochRef.current) return;
               console.error('Failed to load world GLB:', url, err);
+              const detail = err instanceof Error ? err.message : String((err as { type?: string })?.type ?? err);
+              setWorldLoadDetail(detail.slice(0, 180));
               if (attempt < 1) {
-                const sep = baseModelUrl.includes('?') ? '&' : '?';
-                startLoad(`${baseModelUrl}${sep}t=${Date.now()}`, attempt + 1);
+                // Retry the same local asset URL without cache-busting the city model.
+                startLoad(baseModelUrl, attempt + 1);
               } else {
                 setModelLoading(false);
                 setModelError(true);
@@ -2030,9 +2120,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
             ctx.worldMixers.push(mixer);
           }
 
-          if (!ctx.isSoftwareGl) {
-            ctx.renderer.compile(ctx.scene, ctx.camera);
-          }
+          // Compile materials on demand instead of blocking world entry.
         },
         undefined,
         (err) => {
@@ -2073,9 +2161,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     ctx.particles = points;
     ctx.realmGroup.add(points);
 
-    if (!ctx.isSoftwareGl) {
-      ctx.renderer.compile(ctx.scene, ctx.camera);
-    }
+    // Compile materials on demand instead of blocking world entry.
   }, [worldId, reloadNonce]);
 
   // Calculate drag handle offset clamped to 44px radius
@@ -2155,6 +2241,53 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
         </div>
       )}
 
+      {/* Fixed movement stick; independent of camera touch gestures. */}
+      {!modelLoading && (
+        <div
+          aria-label="Movement joystick"
+          className="absolute bottom-6 left-6 z-30 flex h-28 w-28 items-center justify-center rounded-full border border-white/35 bg-slate-950/25"
+          style={{ touchAction: 'none' }}
+          onPointerDown={(e) => {
+            if (joystickRef.current.pointerId !== -1) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            joystickRef.current.pointerId = e.pointerId;
+            const r = e.currentTarget.getBoundingClientRect();
+            const dx = e.clientX - (r.left + r.width / 2);
+            const dy = e.clientY - (r.top + r.height / 2);
+            const d = Math.max(38, Math.hypot(dx, dy));
+            const v = { x: dx / d, y: dy / d };
+            Object.assign(joystickRef.current, v);
+            setStick(v);
+          }}
+          onPointerMove={(e) => {
+            if (joystickRef.current.pointerId !== e.pointerId) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            const dx = e.clientX - (r.left + r.width / 2);
+            const dy = e.clientY - (r.top + r.height / 2);
+            const d = Math.max(38, Math.hypot(dx, dy));
+            const v = { x: dx / d, y: dy / d };
+            Object.assign(joystickRef.current, v);
+            setStick(v);
+          }}
+          onPointerUp={(e) => {
+            if (joystickRef.current.pointerId === e.pointerId) {
+              joystickRef.current = { pointerId: -1, x: 0, y: 0 };
+              setStick({ x: 0, y: 0 });
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+            }
+          }}
+          onPointerCancel={() => { joystickRef.current = { pointerId: -1, x: 0, y: 0 }; setStick({ x: 0, y: 0 }); }}
+          onLostPointerCapture={(e) => {
+            if (joystickRef.current.pointerId === e.pointerId) {
+              joystickRef.current = { pointerId: -1, x: 0, y: 0 };
+              setStick({ x: 0, y: 0 });
+            }
+          }}
+        >
+          <div className="pointer-events-none h-11 w-11 rounded-full border border-white/60 bg-white/25"
+            style={{ transform: `translate(${stick.x * 38}px, ${stick.y * 38}px)` }} />
+        </div>
+      )}
       {/* Faint Transparent Touch/Drag Ring (only visible while dragging on screen) */}
       {dragVisual.active && (
         <div
@@ -2193,7 +2326,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       {/* Fullscreen Opaque Loading Veil while 3D City + Dan Model load (prevents flashing empty/old visuals) */}
       {modelLoading && (
         <div dir="rtl" className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/90 text-white">
-          <div className="relative flex h-36 w-36 items-center justify-center">
+          <div className="relative flex h-20 w-20 items-center justify-center">
             <svg viewBox="0 0 120 120" className="absolute inset-0 h-full w-full" aria-hidden="true">
               <circle cx="60" cy="60" r="54" fill="none" stroke="white" strokeOpacity=".16" strokeWidth="3" />
               <circle cx="60" cy="60" r="54" fill="none" stroke="white" strokeOpacity=".85" strokeWidth="3" strokeDasharray={`${(modelProgress ?? 12) * 3.393} 339.3`} transform="rotate(-90 60 60)" />
@@ -2201,9 +2334,9 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
                 <path d="M60 13 L79 32 68 42 60 34 52 42 41 32 Z M17 45 L40 35 49 48 37 56 42 69 25 65 Z M103 45 L80 35 71 48 83 56 78 69 95 65 Z M30 78 L44 70 54 80 60 75 66 80 76 70 90 78 74 96 46 96 Z" />
               </g>
             </svg>
-            <span className="relative font-mono text-xl font-bold text-white">{modelProgress !== null ? `${Math.round(modelProgress)}%` : '…'}</span>
+            <span className="relative font-mono text-xs font-bold text-white">{modelProgress !== null ? `${Math.round(modelProgress)}%` : '…'}</span>
           </div>
-          <div className="mt-4 text-sm text-white/80">جاري تحميل المدينة</div>
+          <div className="mt-4 text-sm text-white/80">جاري تحميل العالم</div>
         </div>
       )}
 
@@ -2213,7 +2346,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           dir="rtl"
           className="fixed bottom-6 left-5 z-30 flex items-center gap-2.5 rounded-xl border border-rose-400/50 bg-slate-950/95 px-3.5 py-2 text-xs font-semibold text-rose-200 shadow-xl"
         >
-          <span>تعذر تحميل مجسم العالم</span>
+          <span>تعذر تحميل مجسم العالم{worldLoadDetail ? ` — ${worldLoadDetail}` : ''}</span>
           <button
             type="button"
             onClick={() => setReloadNonce((n) => n + 1)}

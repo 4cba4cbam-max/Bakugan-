@@ -5,6 +5,9 @@ import {
   MonitorPlay,
   RefreshCw,
   ScrollText,
+  Store,
+  Backpack,
+  Settings,
   Swords,
   Trophy,
   Users,
@@ -20,11 +23,14 @@ import { ProfileDrawer } from './components/ProfileDrawer';
 import { QuestsDrawer } from './components/QuestsDrawer';
 import { World3DViewport } from './components/World3DViewport';
 import { OpeningScreen } from './components/OpeningScreen';
-import { CHARACTER_MAP, normalizeCharacterId } from './game/characters';
+import { CHARACTER_MAP, normalizeCharacterId, characterForGoogleAccount } from './game/characters';
 import { QUEST_MAP, REALMS } from './game/worlds/worldRegistry';
+import { BAKUGAN_SHOP_ITEMS } from './game/shopCatalog';
 import { getArenaOrigin, getBakuganForCharacter } from './services/arenaBridge';
 import {
   autoSaveProgress,
+  changeUsernameOnce,
+  purchaseBakuganOnce,
   fetchServerFriendsState,
   linkGuestToGoogle,
   LoadedSession,
@@ -59,15 +65,46 @@ import {
   WorldCollectibleDef,
   WorldId,
 } from './types/game';
+import { auth } from './firebase';
+import { onAuthStateChanged } from 'firebase/auth';
 import { soundEngine } from './utils/sound';
+import { GAME_SERVER_WS_URL, serverApiUrl, ensureGameServerAvailable } from './services/serverUrl';
 
 function computeLevelFromXp(xp: number): number {
   return Math.max(1, Math.floor(Math.sqrt(xp / 100)) + 1);
 }
 
 export default function App() {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [usernameDraft, setUsernameDraft] = useState('');
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [purchaseBusyId, setPurchaseBusyId] = useState<string | null>(null);
+  const [quality, setQuality] = useState<'low' | 'high'>(() => {
+    try { return localStorage.getItem('bak-quality') === 'low' ? 'low' : 'high'; } catch { return 'high'; }
+  });
   const [openingVisible, setOpeningVisible] = useState(true);
   const finishOpening = useCallback(() => setOpeningVisible(false), []);
+  const [networkOnline, setNetworkOnline] = useState(
+    () => typeof navigator === 'undefined' || navigator.onLine
+  );
+  const [worldServerReady, setWorldServerReady] = useState(false);
+  const [hasOpenedWorld, setHasOpenedWorld] = useState(false);
+
+  useEffect(() => {
+    const handleOnline = () => setNetworkOnline(true);
+    const handleOffline = () => {
+      setNetworkOnline(false);
+      setWorldServerReady(false);
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [mode, setMode] = useState<PersistenceMode>('server_guest');
@@ -162,17 +199,20 @@ export default function App() {
   }, [portalBanner]);
 
   const applySession = useCallback((session: LoadedSession) => {
-    const validWorldId: WorldId = REALMS[session.profile.worldId] ? session.profile.worldId : 'lobby';
+    const validWorldId: WorldId = 'lobby';
+    const accountCharacter = characterForGoogleAccount(session.mode === 'firebase' && auth.currentUser?.uid === session.profile.uid ? auth.currentUser : null);
+    const activeCharacter = accountCharacter === 'star_mage' ? 'star_mage' : normalizeCharacterId(session.profile.characterId);
     const normalizedProfile: PlayerProfile =
       validWorldId === session.profile.worldId
-        ? { ...session.profile, characterId: 'dan_kuso' }
+        ? { ...session.profile, characterId: activeCharacter }
         : {
             ...session.profile,
-            characterId: 'dan_kuso',
+            characterId: activeCharacter,
             worldId: 'lobby',
             posX: REALMS.lobby.spawnX,
             posZ: REALMS.lobby.spawnZ,
           };
+    try { localStorage.setItem('bak-session-v1', JSON.stringify({ ...session, profile: normalizedProfile })); } catch { /* storage unavailable */ }
     setMode(session.mode);
     setProfile(normalizedProfile);
     setSave(session.save);
@@ -191,10 +231,28 @@ export default function App() {
     );
   }, []);
 
+  useEffect(() => {
+    let live = true;
+    const unsub = onAuthStateChanged(auth, (user) => {
+      if (!live) return;
+      try {
+        const raw = localStorage.getItem('bak-session-v1');
+        if (!raw) return;
+        const session = JSON.parse(raw) as LoadedSession;
+        if (!session.profile?.uid || !session.save) return;
+        if (session.mode === 'firebase' && user?.uid !== session.profile.uid) return;
+        if (session.mode !== 'firebase' && session.mode !== 'server_guest') return;
+        applySession(session);
+      } catch { /* invalid or unavailable local cache */ }
+    });
+    return () => { live = false; unsub(); };
+  }, [applySession]);
+
   const handleGoogleLogin = async (username: string, characterId: CharacterId) => {
     setAuthLoading(true);
     setAuthError(null);
     try {
+      await ensureGameServerAvailable();
       const session = await loginWithGoogle(username, characterId);
       applySession(session);
     } catch (err) {
@@ -212,6 +270,7 @@ export default function App() {
     setAuthLoading(true);
     setAuthError(null);
     try {
+      await ensureGameServerAvailable();
       const session = await loginAsGuest(username, characterId);
       applySession(session);
     } catch (err) {
@@ -227,6 +286,7 @@ export default function App() {
   const commitSaveNow = useCallback(
     async (nextProfile: PlayerProfile, nextSave: PlayerSave) => {
       dirtyRef.current = false;
+      try { localStorage.setItem('bak-session-v1', JSON.stringify({ mode: modeRef.current, profile: nextProfile, save: nextSave })); } catch { /* storage unavailable */ }
       await autoSaveProgress(modeRef.current, nextProfile, nextSave);
       setLastSavedAt(
         new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
@@ -234,6 +294,64 @@ export default function App() {
     },
     []
   );
+
+  const handleRename = async () => {
+    const current = profileRef.current;
+    const name = usernameDraft.trim();
+    if (!current || renameBusy) return;
+    if (current.usernameChangeUsed) { showToast('استخدمت فرصة تغيير الاسم مسبقاً'); return; }
+    setRenameBusy(true);
+    try {
+      const updated = await changeUsernameOnce(modeRef.current, current, name);
+      profileRef.current = updated;
+      setProfile(updated);
+      const currentSave = saveRef.current;
+      if (currentSave) await commitSaveNow(updated, currentSave);
+      setUsernameDraft('');
+      showToast('تم تغيير الاسم بنجاح');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'تعذر تغيير الاسم');
+    } finally {
+      setRenameBusy(false);
+    }
+  };
+
+  const handlePurchaseBakugan = async (itemId: string) => {
+    const current = profileRef.current;
+    if (!current || purchaseBusyId) return;
+    setPurchaseBusyId(itemId);
+    try {
+      const updated = await purchaseBakuganOnce(modeRef.current, current, itemId);
+      profileRef.current = updated;
+      setProfile(updated);
+      const currentSave = saveRef.current;
+      if (currentSave) await commitSaveNow(updated, currentSave);
+      const item = BAKUGAN_SHOP_ITEMS.find((entry) => entry.id === itemId);
+      showToast(`تم اقتناء ${item?.nameAr || 'الباكوغان'} وإضافته إلى الخزانة`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'تعذر إتمام الشراء');
+    } finally {
+      setPurchaseBusyId(null);
+    }
+  };
+
+  const handleSelectBakugan = async (itemId: string) => {
+    const current = profileRef.current;
+    if (!current || !(current.ownedBakuganIds || ['drago-ignis']).includes(itemId)) {
+      showToast('هذا الباكوغان غير موجود في خزانَتك');
+      return;
+    }
+    const updated = { ...current, activeBakuganId: itemId };
+    profileRef.current = updated;
+    setProfile(updated);
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'player:move', selectedBakuganId: itemId }));
+    }
+    const currentSave = saveRef.current;
+    if (currentSave) await commitSaveNow(updated, currentSave);
+    const item = BAKUGAN_SHOP_ITEMS.find((entry) => entry.id === itemId);
+    showToast(`تم تفعيل ${item?.nameAr || 'الباكوغان'} للمواجهة`);
+  };
 
   // Periodic Auto-Save every 4 seconds if dirty
   useEffect(() => {
@@ -269,7 +387,7 @@ export default function App() {
   // Refresh giant battle screens broadcast state from server REST endpoint
   const refreshArenaScreens = useCallback(async () => {
     try {
-      const res = await fetch('/api/arena/screens');
+      const res = await fetch(serverApiUrl('/api/arena/screens'));
       if (!res.ok) return;
       const data = (await res.json()) as Partial<ArenaScreensStatePayload>;
       setArenaScreensState({
@@ -291,34 +409,64 @@ export default function App() {
     let reconnectAttempt = 0;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let pingTimer: ReturnType<typeof setInterval> | null = null;
+    let joinRetryTimer: ReturnType<typeof setInterval> | null = null;
     let activeWs: WebSocket | null = null;
 
     const connectWs = () => {
       if (disposed || replacedByOtherDevice) return;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      const currentProfile = profileRef.current;
+      if (!currentProfile) return;
+      const joinUrl = new URL(GAME_SERVER_WS_URL);
+      joinUrl.searchParams.set('uid', currentProfile.uid);
+      joinUrl.searchParams.set('username', currentProfile.username || 'مغامر');
+      joinUrl.searchParams.set('characterId', currentProfile.characterId || 'dan_kuso');
+      joinUrl.searchParams.set('selectedBakuganId', currentProfile.activeBakuganId || getBakuganForCharacter(currentProfile.characterId).bakuganId);
+      joinUrl.searchParams.set('isGuest', String(Boolean(currentProfile.isGuest)));
+      joinUrl.searchParams.set('worldId', currentProfile.worldId || 'lobby');
+      joinUrl.searchParams.set('x', String(currentProfile.posX ?? 1.5));
+      joinUrl.searchParams.set('z', String(currentProfile.posZ ?? 10.6));
+      joinUrl.searchParams.set('facing', String(Math.PI));
+      joinUrl.searchParams.set('level', String(currentProfile.level || 1));
+      const ws = new WebSocket(joinUrl.toString());
       activeWs = ws;
       wsRef.current = ws;
 
       ws.onopen = () => {
+        setWorldServerReady(false);
         reconnectAttempt = 0;
         const current = profileRef.current;
         if (!current) return;
-        ws.send(
-          JSON.stringify({
-            type: 'player:join',
-            uid: current.uid,
-            username: current.username,
-            characterId: current.characterId,
-            selectedBakuganId: getBakuganForCharacter(current.characterId).bakuganId,
-            isGuest: current.isGuest,
-            worldId: current.worldId,
-            x: current.posX,
-            z: current.posZ,
-            facing: Math.PI,
-            level: current.level,
-          })
-        );
+        const joinPacket = JSON.stringify({
+          type: 'player:join',
+          uid: current.uid,
+          username: current.username,
+          characterId: current.characterId,
+          selectedBakuganId: current.activeBakuganId || getBakuganForCharacter(current.characterId).bakuganId,
+          isGuest: current.isGuest,
+          worldId: current.worldId,
+          x: current.posX,
+          z: current.posZ,
+          facing: Math.PI,
+          level: current.level,
+        });
+        const sendJoinPacket = () => {
+          if (ws.readyState === WebSocket.OPEN) ws.send(joinPacket);
+        };
+        sendJoinPacket();
+        // Some Android WebViews complete the upgrade but the first data frame
+        // can be lost while the radio/network is waking up. Retry quickly while
+        // the socket is open; the server treats player:join as idempotent.
+        if (joinRetryTimer) clearInterval(joinRetryTimer);
+        let joinRetries = 0;
+        joinRetryTimer = setInterval(() => {
+          if (ws.readyState !== WebSocket.OPEN || joinRetries >= 12) {
+            if (joinRetryTimer) clearInterval(joinRetryTimer);
+            joinRetryTimer = null;
+            return;
+          }
+          joinRetries += 1;
+          sendJoinPacket();
+        }, 400);
 
         if (pingTimer) clearInterval(pingTimer);
         pingTimer = setInterval(() => {
@@ -326,6 +474,10 @@ export default function App() {
             ws.send(JSON.stringify({ type: 'ping' }));
           }
         }, 20000);
+      };
+
+      ws.onerror = () => {
+        console.warn('[LOBBY_WS] client socket error', { readyState: ws.readyState });
       };
 
       ws.onmessage = (ev) => {
@@ -395,7 +547,13 @@ export default function App() {
             return;
           }
 
-        if (msg.type === 'world:state' && msg.players) {
+        if (msg.type === 'world:state' && Array.isArray(msg.players)) {
+          if (joinRetryTimer) {
+            clearInterval(joinRetryTimer);
+            joinRetryTimer = null;
+          }
+          setWorldServerReady(true);
+          setHasOpenedWorld(true);
           setRemotePlayers(
             (msg.players as RemotePlayer[]).map((p) => ({
               ...p,
@@ -610,9 +768,15 @@ export default function App() {
     };
 
       ws.onclose = (ev) => {
+        console.warn('[LOBBY_WS] client socket closed', { code: ev.code, reason: ev.reason, wasClean: ev.wasClean });
+        setWorldServerReady(false);
         if (pingTimer) {
           clearInterval(pingTimer);
           pingTimer = null;
+        }
+        if (joinRetryTimer) {
+          clearInterval(joinRetryTimer);
+          joinRetryTimer = null;
         }
         if (fightTimeoutRef.current) {
           clearTimeout(fightTimeoutRef.current);
@@ -648,6 +812,10 @@ export default function App() {
       if (pingTimer) {
         clearInterval(pingTimer);
         pingTimer = null;
+      }
+      if (joinRetryTimer) {
+        clearInterval(joinRetryTimer);
+        joinRetryTimer = null;
       }
       if (fightTimeoutRef.current) {
         clearTimeout(fightTimeoutRef.current);
@@ -728,8 +896,8 @@ export default function App() {
       const s = saveRef.current;
       if (!p || !s) return;
 
-      const realm = REALMS[targetWorldId];
-      if (!realm) return;
+      if (targetWorldId !== 'lobby') return;
+      const realm = REALMS.lobby;
 
       const nextX = typeof targetX === 'number' ? targetX : realm.spawnX;
       const nextZ = typeof targetZ === 'number' ? targetZ : realm.spawnZ;
@@ -745,7 +913,6 @@ export default function App() {
         : [...s.discoveredWorlds, targetWorldId];
       let nextProfile: PlayerProfile = {
         ...p,
-        characterId: 'dan_kuso',
         worldId: targetWorldId,
         posX: nextX,
         posZ: nextZ,
@@ -814,7 +981,7 @@ export default function App() {
     }
     try {
       const resp = await fetch(
-        `/api/arena/solo-url?uid=${encodeURIComponent(p.uid)}&username=${encodeURIComponent(p.username)}`
+        serverApiUrl(`/api/arena/solo-url?uid=${encodeURIComponent(p.uid)}&username=${encodeURIComponent(p.username)}`)
       );
       if (resp.ok) {
         const data = (await resp.json()) as { battleRoomId: string; joinUrl: string };
@@ -822,17 +989,17 @@ export default function App() {
           uid: p.uid,
           username: p.username,
           characterId: 'dan_kuso',
-          selectedBakuganId: 'dragonoid',
-          arenaBakuganId: 'drago-ignis',
-          bakuganName: 'دراجونويد (Drago Ignis)',
-          bakuganAttribute: 'Pyrus',
+          selectedBakuganId: getBakuganForCharacter(p.characterId, p.activeBakuganId).bakuganId,
+          arenaBakuganId: getBakuganForCharacter(p.characterId, p.activeBakuganId).arenaBakuganId,
+          bakuganName: getBakuganForCharacter(p.characterId, p.activeBakuganId).bakuganName,
+          bakuganAttribute: getBakuganForCharacter(p.characterId, p.activeBakuganId).bakuganAttribute,
           level: p.level,
         };
         const botMeta: BattleEncounterPlayer = {
           uid: 'arena_ai_bot',
           username: 'منافس الساحة (AI)',
           characterId: 'dan_kuso',
-          selectedBakuganId: 'dragonoid',
+          selectedBakuganId: 'shadow-reaper',
           arenaBakuganId: 'shadow-reaper',
           bakuganName: 'هايدرانويد',
           bakuganAttribute: 'Darkus',
@@ -1043,7 +1210,7 @@ export default function App() {
           moving,
           level: p.level,
           characterId: p.characterId,
-          selectedBakuganId: getBakuganForCharacter(p.characterId).bakuganId,
+          selectedBakuganId: getBakuganForCharacter(p.characterId, p.activeBakuganId).bakuganId,
         })
       );
     },
@@ -1141,7 +1308,9 @@ export default function App() {
   const handleLogout = async () => {
     if (!profile || !save) return;
     await commitSaveNow(profile, save);
+    try { localStorage.removeItem('bak-session-v1'); } catch { /* storage unavailable */ }
     await logoutSession(mode, profile.uid);
+    setSettingsOpen(false);
     wsRef.current?.close();
     setActiveArenaSession(null);
     setArenaResultModal(null);
@@ -1157,8 +1326,30 @@ export default function App() {
     setQuestsOpen(false);
   };
 
+  if (!networkOnline) {
+    return (
+      <main dir="rtl" className="fixed inset-0 flex flex-col items-center justify-center gap-4 bg-slate-950 px-6 text-center text-white">
+        <div className="text-3xl font-black tracking-widest">BAKUGAN</div>
+        <div className="text-lg font-bold">الاتصال بالإنترنت مطلوب</div>
+        <p className="max-w-sm text-sm leading-7 text-slate-300">لا يمكن فتح اللعبة أو العالم دون اتصال. اتصل بالإنترنت ثم أعد المحاولة.</p>
+        <button type="button" onClick={() => window.location.reload()} className="rounded-xl bg-white px-6 py-3 font-bold text-slate-950">إعادة المحاولة</button>
+      </main>
+    );
+  }
+
   if (openingVisible) {
     return <OpeningScreen onComplete={finishOpening} />;
+  }
+
+  if (profile && !worldServerReady && !hasOpenedWorld) {
+    return (
+      <main dir="rtl" className="fixed inset-0 flex flex-col items-center justify-center gap-4 bg-slate-950 px-6 text-center text-white">
+        <div className="text-3xl font-black tracking-widest">BAKUGAN</div>
+        <div className="text-lg font-bold">جارٍ الاتصال بخادم اللعبة...</div>
+        <p className="max-w-sm text-sm leading-7 text-slate-300">لن يفتح العالم حتى ينجح الاتصال ومزامنة بيانات اللاعبين.</p>
+        <div className="h-1.5 w-48 overflow-hidden rounded-full bg-white/20"><div className="h-full w-1/2 animate-pulse rounded-full bg-white" /></div>
+      </main>
+    );
   }
 
   if (!profile || !save) {
@@ -1180,8 +1371,87 @@ export default function App() {
   return (
     <ErrorBoundary>
       <div dir="rtl" className="relative h-screen w-screen overflow-hidden bg-slate-950">
+        {profile && hasOpenedWorld && !worldServerReady && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/35 backdrop-blur-[1px] text-white pointer-events-auto">
+            <div className="flex flex-col items-center gap-1.5 rounded-xl bg-slate-950/20 px-4 py-3">
+              <RefreshCw size={15} strokeWidth={1.5} className="animate-spin opacity-60" />
+              <span className="text-xs font-light tracking-wide text-white/65">إعادة الاتصال</span>
+            </div>
+          </div>
+        )}
         {/* Full-screen 3D World Viewport — Zero movement buttons */}
+        <div className="fixed top-3 left-3 z-40 flex items-center gap-3 rounded-full border border-white/10 bg-slate-950/35 px-3 py-2 text-white/90 backdrop-blur-md" dir="rtl">
+          <button aria-label="المتجر" title="المتجر" className="flex items-center gap-1.5 text-xs font-medium text-white/90" onClick={() => setShopOpen(true)}><Store size={15} strokeWidth={1.7}/><span>المتجر</span></button>
+          <span className="h-4 w-px bg-white/20"/>
+          <button aria-label="الخزانة" title="الخزانة" className="flex items-center gap-1.5 text-xs font-medium text-white/90" onClick={() => setVaultOpen(true)}><Backpack size={15} strokeWidth={1.7}/><span>الخزانة</span></button>
+          <span className="h-4 w-px bg-white/20"/>
+          <button aria-label="الإعدادات" title="الإعدادات" className="flex items-center gap-1.5 text-xs font-medium text-white/90" onClick={() => { setUsernameDraft(profile.username); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.7}/><span>الإعدادات</span></button>
+        </div>
+        {settingsOpen && <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-slate-900 p-5 text-white space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between"><h2 className="text-lg font-bold">الإعدادات</h2><button aria-label="إغلاق" onClick={() => setSettingsOpen(false)}><X size={18}/></button></div>
+            <div><p className="mb-2 text-sm text-white/70">جودة الرسومات</p>
+            {(['low','high'] as const).map(q => <button key={q} className="rounded-lg bg-slate-700 px-3 py-2 ml-2 text-sm" onClick={() => { setQuality(q); try { localStorage.setItem('bak-quality', q); } catch {} }}>{q === 'low' ? 'أداء' : 'عالية'} {quality === q ? '✓' : ''}</button>)}</div>
+            <div className="space-y-2 border-t border-white/10 pt-3">
+              <p className="text-sm font-semibold">تغيير اسم اللاعب</p>
+              {profile.usernameChangeUsed ? <p className="text-xs text-amber-200/80">تم استخدام فرصة تغيير الاسم. لا يمكن تغييره مرة أخرى.</p> : <>
+                <input value={usernameDraft} onChange={(e) => setUsernameDraft(e.target.value)} maxLength={20} minLength={3} placeholder="اسم جديد (3 إلى 20 حرفاً)" className="w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white outline-none focus:border-white/40"/>
+                <button disabled={renameBusy || usernameDraft.trim().length < 3 || usernameDraft.trim() === profile.username} onClick={() => void handleRename()} className="w-full rounded-lg bg-white/15 px-3 py-2 text-sm font-semibold disabled:opacity-40">{renameBusy ? 'جارٍ الحفظ...' : 'تأكيد تغيير الاسم (مرة واحدة)'}</button>
+                <p className="text-[11px] text-white/45">يُرفض الاسم إذا كان مستخدماً من لاعب آخر.</p>
+              </>}
+            </div>
+            <button className="w-full rounded-lg bg-red-700/90 px-3 py-2 text-sm" onClick={() => void handleLogout()}>تسجيل الخروج</button>
+            <button className="w-full text-sm text-white/60" onClick={() => setSettingsOpen(false)}>إغلاق</button>
+          </div>
+        </div>}
+        {shopOpen && <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
+          <div className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-5 text-white shadow-2xl">
+            <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-bold">المتجر</h2><button onClick={() => setShopOpen(false)}><X size={18}/></button></div>
+            <p className="mb-4 text-xs text-white/60">رصيد العملات: {profile.coins} 🪙</p>
+            <section className="mb-4 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+              <h3 className="mb-1 text-sm font-bold">الشخصيات</h3>
+              <p className="text-xs leading-6 text-white/55">دان كوسو متاح افتراضياً. لا توجد حالياً نماذج بشرية أخرى مكتملة بالعظام والحركات حتى نعرضها للبيع.</p>
+            </section>
+            <section className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+              <h3 className="mb-3 text-sm font-bold">اقتناء باكوغان</h3>
+              <div className="space-y-2">
+                {BAKUGAN_SHOP_ITEMS.filter((item) => item.id !== 'drago-ignis').map((item) => {
+                  const owned = (profile.ownedBakuganIds || ['drago-ignis']).includes(item.id);
+                  return <div key={item.id} className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-black/20 p-3">
+                    <div className="min-w-0"><p className="text-sm font-semibold">{item.nameAr}</p><p className="text-[11px] text-white/50">{item.nameEn} · {item.attribute}</p></div>
+                    {owned ? <span className="shrink-0 text-xs text-emerald-300">مملوك</span> : <button disabled={purchaseBusyId !== null || profile.coins < item.price} onClick={() => void handlePurchaseBakugan(item.id)} className="shrink-0 rounded-lg bg-white/15 px-3 py-2 text-xs font-semibold disabled:opacity-40">{purchaseBusyId === item.id ? 'جارٍ الشراء...' : `اقتناء · ${item.price} 🪙`}</button>}
+                  </div>;
+                })}
+              </div>
+            </section>
+            <button className="mt-4 w-full rounded-lg bg-white/10 px-3 py-2 text-sm" onClick={() => setShopOpen(false)}>إغلاق</button>
+          </div>
+        </div>}
+        {vaultOpen && <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
+          <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-5 text-white shadow-2xl">
+            <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">الخزانة</h2><button onClick={() => setVaultOpen(false)}><X size={18}/></button></div>
+            <section className="mb-4">
+              <h3 className="mb-2 text-sm font-bold text-white/75">الشخصيات المملوكة</h3>
+              {(profile.ownedCharacterIds || ['dan_kuso']).includes('dan_kuso') ? <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] p-3"><div className="flex items-center gap-3"><img src="/assets/bakugan/brawler_0.jpg" alt="دان كوسو" className="h-12 w-12 rounded-lg object-cover"/><div><p className="text-sm font-semibold">دان كوسو</p><p className="text-[11px] text-emerald-300">مملوك · الشخصية الحالية</p></div></div><span className="text-xs text-white/50">مفعّل</span></div> : <p className="text-xs text-white/45">لا توجد شخصيات بعد.</p>}
+            </section>
+            <section>
+              <h3 className="mb-2 text-sm font-bold text-white/75">الباكوغان المملوكة</h3>
+              <div className="space-y-2">
+                {BAKUGAN_SHOP_ITEMS.filter((item) => (profile.ownedBakuganIds || ['drago-ignis']).includes(item.id)).map((item) => {
+                  const active = (profile.activeBakuganId || 'drago-ignis') === item.id;
+                  return <div key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
+                    <div className="min-w-0"><p className="text-sm font-semibold">{item.nameAr}</p><p className="text-[11px] text-white/50">{item.nameEn} · {item.attribute}</p></div>
+                    {active ? <span className="shrink-0 text-xs text-emerald-300">مفعّل</span> : <button onClick={() => void handleSelectBakugan(item.id)} className="shrink-0 rounded-lg bg-white/15 px-3 py-2 text-xs">تفعيل</button>}
+                  </div>;
+                })}
+              </div>
+            </section>
+            <p className="mt-4 text-[11px] leading-5 text-white/40">اختيار الباكوغان هنا يحدّث شريكك في المواجهة القادمة.</p>
+            <button className="mt-4 w-full rounded-lg bg-white/10 px-3 py-2 text-sm" onClick={() => setVaultOpen(false)}>إغلاق</button>
+          </div>
+        </div>}
         <World3DViewport
+          graphicsQuality={quality}
           worldId={profile.worldId}
           characterId={profile.characterId}
           username={profile.username}

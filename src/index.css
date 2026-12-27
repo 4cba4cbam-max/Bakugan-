@@ -131,3 +131,27 @@
 @keyframes brand-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 600px) { .opening-art { background-position: 52% center; } .opening-brand { top: 5%; } .opening-kicker { letter-spacing: .3em; } .opening-subtitle { letter-spacing: .18em; } }
 @media (prefers-reduced-motion: reduce) { .opening-art, .opening-energy { animation: none; } }
+
+
+/* Minimal, subtle white opening progress line */
+.opening-loader-minimal {
+  width: min(42vw, 360px);
+  max-width: 360px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  animation: none;
+}
+.opening-track-minimal {
+  height: 4px;
+  margin: 0;
+  background: rgba(255,255,255,.22);
+  box-shadow: 0 0 8px rgba(255,255,255,.10);
+}
+.opening-fill-minimal {
+  background: rgba(255,255,255,.78);
+  box-shadow: 0 0 7px rgba(255,255,255,.24);
+}

@@ -5,6 +5,17 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /counters/guestNames {
+      allow get: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['last'])
+        && request.resource.data.last is int && request.resource.data.last == 1;
+      allow update: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['last'])
+        && request.resource.data.last is int
+        && request.resource.data.last == resource.data.last + 1;
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }

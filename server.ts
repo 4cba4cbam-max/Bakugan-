@@ -8,6 +8,7 @@ import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { BattleEngine } from './src/arena/server/battleEngine.ts';
 import { registerArenaApiRoutes } from './src/arena/arenaApi.ts';
+import { BAKUGAN_SHOP_MAP } from './src/game/shopCatalog.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -55,6 +56,10 @@ interface StoredPlayer {
   collectedItems: string[];
   discoveredWorlds: string[];
   questProgress: Record<string, number>;
+  ownedCharacterIds?: string[];
+  ownedBakuganIds?: string[];
+  activeBakuganId?: string;
+  usernameChangeUsed?: boolean;
   updatedAt: number;
 }
 
@@ -161,35 +166,34 @@ function sanitizeServerWorldId(worldId?: unknown): string {
   return typeof worldId === 'string' && VALID_SERVER_WORLDS.has(worldId) ? worldId : 'lobby';
 }
 
-const CHARACTER_BAKUGAN_META: Record<
-  string,
-  {
-    bakuganId: string;
-    arenaBakuganId: string;
-    bakuganName: string;
-    bakuganAttribute: string;
-  }
-> = {
-  dan_kuso: {
-    bakuganId: 'dragonoid',
-    arenaBakuganId: 'drago-ignis',
-    bakuganName: 'دراجونويد (Drago Ignis)',
-    bakuganAttribute: 'Pyrus',
-  },
-};
+const CHARACTER_BAKUGAN_META = BAKUGAN_SHOP_MAP;
+const VALID_BAKUGAN_IDS = new Set(Object.keys(BAKUGAN_SHOP_MAP));
 
-function normalizeServerCharacterId(_characterId?: string): string {
-  return 'dan_kuso';
+function normalizeOwnedBakuganIds(raw: unknown): string[] {
+  const values = Array.isArray(raw) ? raw : [];
+  const normalized = values.map((id) => id === 'dragonoid' ? 'drago-ignis' : id);
+  return Array.from(new Set(['drago-ignis', ...normalized.filter((id): id is string => typeof id === 'string' && VALID_BAKUGAN_IDS.has(id))]));
 }
 
-function resolveLiveBakugan(_characterId: string, _selectedBakuganId?: string) {
-  const base = CHARACTER_BAKUGAN_META.dan_kuso;
+function normalizeActiveBakuganId(raw: unknown, owned: string[]): string {
+  const id = raw === 'dragonoid' ? 'drago-ignis' : raw;
+  return typeof id === 'string' && owned.includes(id) && VALID_BAKUGAN_IDS.has(id) ? id : 'drago-ignis';
+}
+
+function normalizeServerCharacterId(characterId?: string): string {
+  return characterId === 'star_mage' ? 'star_mage' : 'dan_kuso';
+}
+
+function resolveLiveBakugan(characterId: string, selectedBakuganId?: string) {
+  const requestedId = selectedBakuganId === 'dragonoid' ? 'drago-ignis' : selectedBakuganId;
+  const safeId = requestedId && CHARACTER_BAKUGAN_META[requestedId] ? requestedId : 'drago-ignis';
+  const meta = CHARACTER_BAKUGAN_META[safeId];
   return {
-    canonicalCharacterId: 'dan_kuso',
-    selectedBakuganId: base.bakuganId,
-    arenaBakuganId: base.arenaBakuganId,
-    bakuganName: base.bakuganName,
-    bakuganAttribute: base.bakuganAttribute,
+    canonicalCharacterId: normalizeServerCharacterId(characterId),
+    selectedBakuganId: safeId,
+    arenaBakuganId: meta.id,
+    bakuganName: meta.nameEn,
+    bakuganAttribute: meta.attribute,
   };
 }
 
@@ -610,6 +614,16 @@ function recomputeLobbyEncounters() {
 
 async function startServer() {
   const app = express();
+  app.use((req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    if (req.method === 'OPTIONS') {
+      res.sendStatus(204);
+      return;
+    }
+    next();
+  });
   app.use(express.json({ limit: '256kb' }));
 
   const arenaSigningSecret = getArenaIntegrationSecret() || process.env.ARENA_SIGNING_SECRET || crypto.randomBytes(32).toString('hex');
@@ -632,6 +646,17 @@ async function startServer() {
     res.json({ battleRoomId: roomId, joinUrl });
   });
 
+  app.post('/api/guest/name', (req, res) => {
+    const uid = typeof req.body?.uid === 'string' ? req.body.uid.slice(0, 128) : '';
+    if (!/^guest_[a-z0-9_]+$/.test(uid)) { res.status(400).json({ error: 'Invalid uid' }); return; }
+    if (store.players[uid]?.username) { res.json({ username: store.players[uid].username }); return; }
+    const used = Object.values(store.players).map(p => /^User ([0-9]+)$/.exec(p.username)).filter(Boolean).map(m => Number(m![1]));
+    const username = 'User ' + (Math.max(0, ...used) + 1);
+    store.players[uid] = { uid, username, usernameLower: username.toLowerCase(), characterId: 'dan_kuso', isGuest: true, level: 1, xp: 0, coins: 50, posX: 1.5, posZ: 10.6, worldId: 'lobby', completedQuests: [], activeQuests: ['q_lobby_master'], collectedItems: [], discoveredWorlds: ['lobby'], questProgress: {}, updatedAt: Date.now() };
+    scheduleFlushStore();
+    res.json({ username });
+  });
+
   app.post('/api/player/save', (req, res) => {
     const body = req.body as Partial<StoredPlayer>;
     if (!body || typeof body.uid !== 'string' || !body.uid.trim()) {
@@ -640,16 +665,18 @@ async function startServer() {
     }
     const uid = body.uid.slice(0, 128);
     const existing = store.players[uid];
-    const username =
-      typeof body.username === 'string'
-        ? body.username.trim().slice(0, 24)
-        : existing?.username || 'مغامر';
+    // Once a player exists, only /api/player/rename may change the username.
+    const username = existing?.username ||
+      (typeof body.username === 'string' ? body.username.trim().slice(0, 24) : 'مغامر');
     const nextWorldId = sanitizeServerWorldId(body.worldId ?? existing?.worldId);
+    // Ownership is server-authoritative: autosave may select owned items but cannot mint new ones.
+    const ownedBakuganIds = normalizeOwnedBakuganIds(existing?.ownedBakuganIds);
+    const activeBakuganId = normalizeActiveBakuganId(body.activeBakuganId ?? existing?.activeBakuganId, ownedBakuganIds);
     const updated: StoredPlayer = {
       uid,
       username,
       usernameLower: username.toLowerCase(),
-      characterId: 'dan_kuso',
+      characterId: body.characterId === 'star_mage' ? 'star_mage' : (existing?.characterId === 'star_mage' ? 'star_mage' : 'dan_kuso'),
       isGuest: Boolean(body.isGuest ?? existing?.isGuest ?? true),
       level:
         typeof body.level === 'number'
@@ -677,11 +704,53 @@ async function startServer() {
         body.questProgress && typeof body.questProgress === 'object'
           ? body.questProgress
           : existing?.questProgress || {},
+      ownedCharacterIds: Array.isArray(body.ownedCharacterIds) ? Array.from(new Set(body.ownedCharacterIds.filter((id) => id === 'dan_kuso' || id === 'star_mage'))).slice(0, 20) : existing?.ownedCharacterIds || ['dan_kuso'],
+      ownedBakuganIds,
+      activeBakuganId,
+      usernameChangeUsed: Boolean(existing?.usernameChangeUsed || body.usernameChangeUsed),
       updatedAt: Date.now(),
     };
     store.players[uid] = updated;
     scheduleFlushStore();
     res.json({ ok: true, player: updated });
+  });
+
+  app.post('/api/store/purchase', (req, res) => {
+    const uid = typeof req.body?.uid === 'string' ? req.body.uid.trim().slice(0, 128) : '';
+    const itemId = typeof req.body?.itemId === 'string' ? req.body.itemId.trim() : '';
+    const item = BAKUGAN_SHOP_MAP[itemId];
+    if (!uid || !item || item.price <= 0) { res.status(400).json({ error: 'عنصر المتجر غير صالح' }); return; }
+    const player = store.players[uid];
+    if (!player) { res.status(404).json({ error: 'الحساب غير موجود' }); return; }
+    const owned = normalizeOwnedBakuganIds(player.ownedBakuganIds);
+    if (owned.includes(itemId)) { res.status(409).json({ error: 'هذا الباكوغان موجود في خزانَتك بالفعل' }); return; }
+    if (player.coins < item.price) { res.status(409).json({ error: 'رصيد العملات غير كافٍ' }); return; }
+    player.coins -= item.price;
+    player.ownedBakuganIds = [...owned, itemId];
+    player.updatedAt = Date.now();
+    scheduleFlushStore();
+    res.json({ ok: true, player });
+  });
+
+  app.post('/api/player/rename', (req, res) => {
+    const uid = typeof req.body?.uid === 'string' ? req.body.uid.trim().slice(0, 128) : '';
+    const username = typeof req.body?.username === 'string' ? req.body.username.trim().normalize('NFC') : '';
+    if (!uid || username.length < 3 || username.length > 20 || /[<>\u0000-\u001f]/u.test(username)) {
+      res.status(400).json({ error: 'الاسم يجب أن يكون بين 3 و20 حرفاً' });
+      return;
+    }
+    const player = store.players[uid];
+    if (!player) { res.status(404).json({ error: 'الحساب غير موجود' }); return; }
+    if (player.usernameChangeUsed) { res.status(409).json({ error: 'يمكن تغيير الاسم مرة واحدة فقط' }); return; }
+    const usernameLower = username.toLocaleLowerCase();
+    const duplicate = Object.values(store.players).some((p) => p.uid !== uid && p.usernameLower === usernameLower);
+    if (duplicate) { res.status(409).json({ error: 'هذا الاسم مستخدم، اختر اسماً آخر' }); return; }
+    player.username = username;
+    player.usernameLower = usernameLower;
+    player.usernameChangeUsed = true;
+    player.updatedAt = Date.now();
+    scheduleFlushStore();
+    res.json({ ok: true, player });
   });
 
   app.get('/api/player/:uid', (req, res) => {
@@ -693,7 +762,7 @@ async function startServer() {
     res.json({
       player: {
         ...found,
-        characterId: 'dan_kuso',
+        characterId: found.characterId || 'dan_kuso',
         worldId: sanitizeServerWorldId(found.worldId),
       },
     });
@@ -931,7 +1000,7 @@ async function startServer() {
       return;
     }
     const seat = verified.seat;
-    ws.on('message', (raw) => {
+    const handleLobbyMessage = (raw: any) => {
       try { arenaEngine.handleAction(verified.roomId, seat, JSON.parse(raw.toString())); }
       catch { ws.send(JSON.stringify({ type: 'ACTION_ERROR', message: 'Malformed action payload.' })); }
     });
@@ -956,7 +1025,23 @@ async function startServer() {
     clearInterval(wsHeartbeatTimer);
   });
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
+    console.info('[LOBBY_WS] connected');
+    const handshakeUrl = new URL(req.url || '/ws', `http://${req.headers.host || 'localhost'}`);
+    const handshakeUid = (handshakeUrl.searchParams.get('uid') || '').slice(0, 128);
+    const handshakeJoin = handshakeUid ? {
+      type: 'player:join',
+      uid: handshakeUid,
+      username: (handshakeUrl.searchParams.get('username') || 'مغامر').slice(0, 24),
+      characterId: handshakeUrl.searchParams.get('characterId') || 'dan_kuso',
+      selectedBakuganId: handshakeUrl.searchParams.get('selectedBakuganId') || 'drago-ignis',
+      isGuest: handshakeUrl.searchParams.get('isGuest') === 'true',
+      worldId: handshakeUrl.searchParams.get('worldId') || 'lobby',
+      x: Number(handshakeUrl.searchParams.get('x') || 1.5),
+      z: Number(handshakeUrl.searchParams.get('z') || 10.6),
+      facing: Number(handshakeUrl.searchParams.get('facing') || 0),
+      level: Number(handshakeUrl.searchParams.get('level') || 1),
+    } : null;
     aliveSockets.set(ws, true);
     ws.on('pong', () => {
       aliveSockets.set(ws, true);
@@ -996,6 +1081,7 @@ async function startServer() {
         }
 
         if (data.type === 'player:join' && data.uid) {
+          console.info('[LOBBY_WS] join received', { uidSuffix: data.uid.slice(-6), worldId: data.worldId || 'lobby' });
           const existingPlayer = livePlayers.get(data.uid);
           const replacedExisting = Boolean(
             existingPlayer &&
@@ -1024,8 +1110,13 @@ async function startServer() {
           const player: LivePlayer = {
             uid: data.uid,
             username: (data.username || 'مغامر').slice(0, 24),
-            characterId: 'dan_kuso',
-            selectedBakuganId: 'dragonoid',
+            characterId: normalizeServerCharacterId(data.characterId),
+            selectedBakuganId: (() => {
+              const saved = store.players[data.uid!];
+              const owned = normalizeOwnedBakuganIds(saved?.ownedBakuganIds);
+              const requested = typeof data.selectedBakuganId === 'string' ? (data.selectedBakuganId === 'dragonoid' ? 'drago-ignis' : data.selectedBakuganId) : normalizeActiveBakuganId(saved?.activeBakuganId, owned);
+              return owned.includes(requested) && Boolean(BAKUGAN_SHOP_MAP[requested]) ? requested : 'drago-ignis';
+            })(),
             isGuest: Boolean(data.isGuest),
             worldId: safeWorld,
             x: typeof data.x === 'number' ? data.x : 1.5,
@@ -1039,12 +1130,22 @@ async function startServer() {
           socketToUid.set(ws, player.uid);
           activeEncounterByUid.delete(player.uid);
 
+          if (store.players[player.uid]) {
+            store.players[player.uid].characterId = player.characterId;
+            store.players[player.uid].username = player.username;
+            store.players[player.uid].usernameLower = player.username.toLowerCase();
+            scheduleFlushStore();
+          }
           if (!store.players[player.uid]) {
             store.players[player.uid] = {
               uid: player.uid,
               username: player.username,
               usernameLower: player.username.toLowerCase(),
               characterId: player.characterId,
+              ownedCharacterIds: ['dan_kuso'],
+              ownedBakuganIds: ['drago-ignis'],
+              activeBakuganId: 'drago-ignis',
+              usernameChangeUsed: false,
               isGuest: player.isGuest,
               level: player.level,
               xp: 0,
@@ -1066,6 +1167,7 @@ async function startServer() {
             .filter((p) => p.uid !== player.uid)
             .map(serializeLivePlayer);
           ws.send(JSON.stringify({ type: 'world:state', players: others }));
+          console.info('[LOBBY_WS] world state sent', { uidSuffix: player.uid.slice(-6), otherPlayers: others.length });
           if (replacedExisting) {
             ws.send(
               JSON.stringify({
@@ -1095,7 +1197,13 @@ async function startServer() {
           if (typeof data.level === 'number') player.level = data.level;
           if (typeof data.characterId === 'string') player.characterId = data.characterId;
           if (typeof data.selectedBakuganId === 'string') {
-            player.selectedBakuganId = data.selectedBakuganId.slice(0, 64);
+            const owned = normalizeOwnedBakuganIds(store.players[uid]?.ownedBakuganIds);
+            const selectedId = data.selectedBakuganId === 'dragonoid' ? 'drago-ignis' : data.selectedBakuganId;
+            if (owned.includes(selectedId) && BAKUGAN_SHOP_MAP[selectedId]) {
+              player.selectedBakuganId = selectedId;
+              if (store.players[uid]) store.players[uid].activeBakuganId = selectedId;
+              scheduleFlushStore();
+            }
           }
 
           broadcast(
@@ -1383,7 +1491,7 @@ async function startServer() {
             uid: 'arena_ai_bot',
             username: 'منافس الساحة (AI)',
             characterId: 'dan_kuso',
-            selectedBakuganId: 'dragonoid',
+            selectedBakuganId: 'drago-ignis',
             arenaBakuganId: 'shadow-reaper',
             bakuganName: 'هايدرانويد',
             bakuganAttribute: 'Darkus',
@@ -1638,10 +1746,23 @@ async function startServer() {
       } catch {
         // ignore malformed frames
       }
+    };
+
+    // Process the handshake identity directly on the server. This is a safe
+    // fallback for Android WebViews that complete the WS upgrade but fail to
+    // deliver the first client data frame. A later player:join frame is
+    // idempotent on this same socket.
+    ws.on('message', handleLobbyMessage);
+    if (handshakeJoin) {
+      handleLobbyMessage(Buffer.from(JSON.stringify(handshakeJoin)));
+    }
+    ws.on('error', (error) => {
+      console.error('[LOBBY_WS] socket error', { message: error.message });
     });
 
-    ws.on('close', () => {
+    ws.on('close', (code, reason) => {
       const uid = socketToUid.get(ws);
+      console.warn('[LOBBY_WS] closed', { code, reason: reason.toString(), uidSuffix: uid ? uid.slice(-6) : null });
       socketToUid.delete(ws);
       if (uid) {
         const current = livePlayers.get(uid);
