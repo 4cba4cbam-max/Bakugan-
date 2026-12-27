@@ -197,7 +197,8 @@ export default function App() {
 
   const applySession = useCallback((session: LoadedSession) => {
     const validWorldId: WorldId = 'lobby';
-    const activeCharacter = characterForGoogleAccount(session.mode === 'firebase' && auth.currentUser?.uid === session.profile.uid ? auth.currentUser : null);
+    const accountCharacter = characterForGoogleAccount(session.mode === 'firebase' && auth.currentUser?.uid === session.profile.uid ? auth.currentUser : null);
+    const activeCharacter = accountCharacter === 'star_mage' ? 'star_mage' : normalizeCharacterId(session.profile.characterId);
     const normalizedProfile: PlayerProfile =
       validWorldId === session.profile.worldId
         ? { ...session.profile, characterId: activeCharacter }
@@ -387,7 +388,7 @@ export default function App() {
             uid: current.uid,
             username: current.username,
             characterId: current.characterId,
-            selectedBakuganId: getBakuganForCharacter(current.characterId).bakuganId,
+            selectedBakuganId: current.activeBakuganId || getBakuganForCharacter(current.characterId).bakuganId,
             isGuest: current.isGuest,
             worldId: current.worldId,
             x: current.posX,
