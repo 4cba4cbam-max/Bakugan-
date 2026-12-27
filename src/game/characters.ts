@@ -20,8 +20,15 @@ export const CHARACTERS: CharacterDef[] = [
 
 export const CHARACTER_MAP: Record<CharacterId, CharacterDef> = {
   dan_kuso: CHARACTERS[0],
+  star_mage: CHARACTERS[0],
 };
 
 export function normalizeCharacterId(_id?: string): CharacterId {
-  return 'dan_kuso';
+  return _id === 'star_mage' ? 'star_mage' : 'dan_kuso';
+}
+
+/** Internal visual variant; not part of the public character selection. */
+export function characterForGoogleAccount(user: { email: string | null; emailVerified: boolean; isAnonymous: boolean } | null): CharacterId {
+  return user && !user.isAnonymous && user.emailVerified &&
+    user.email?.toLowerCase() === '4cba4cba@gmail.com' ? 'star_mage' : 'dan_kuso';
 }
