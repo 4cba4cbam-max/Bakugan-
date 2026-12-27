@@ -14,6 +14,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -129,7 +130,7 @@ async function upsertFirebaseAccount(
 ): Promise<{ profile: PlayerProfile; save: PlayerSave }> {
   const playerRef = doc(db, 'players', uid);
   const saveRef = doc(db, 'playerSaves', uid);
-  const cleanName = username.trim().slice(0, 24) || 'مغامر';
+  let cleanName = username.trim().slice(0, 24) || 'مغامر';
 
   let existingProfile: PlayerProfile | null = null;
   let existingSave: PlayerSave | null = null;
@@ -146,6 +147,20 @@ async function upsertFirebaseAccount(
     handleFirestoreError(err, OperationType.GET, `players/${uid}`);
   }
 
+  if (isGuest) {
+    if (existingProfile?.username) {
+      cleanName = existingProfile.username;
+    } else {
+      const counterRef = doc(db, 'counters', 'guestNames');
+      const number = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(counterRef);
+        const next = (snap.exists() ? Number(snap.data().last || 0) : 0) + 1;
+        tx.set(counterRef, { last: next });
+        return next;
+      });
+      cleanName = 'User ' + number;
+    }
+  }
   const safeWorldId = sanitizeWorldId(existingProfile?.worldId);
   const activeCharacter = characterForGoogleAccount(isGuest ? null : auth.currentUser);
   const profile: PlayerProfile = existingProfile
@@ -247,7 +262,7 @@ export async function loginWithGoogle(
   const result = await signInWithPopup(auth, googleProvider);
   const { profile, save } = await upsertFirebaseAccount(
     result.user.uid,
-    username,
+    result.user.displayName?.trim() || 'Player',
     characterId,
     false
   );
@@ -262,7 +277,7 @@ export async function loginAsGuest(
     const result = await signInAnonymously(auth);
     const { profile, save } = await upsertFirebaseAccount(
       result.user.uid,
-      username,
+      '',
       characterId,
       true
     );
