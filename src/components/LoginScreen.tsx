@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Flame, Shield, UserCheck } from 'lucide-react';
+import { UserRound } from 'lucide-react';
 import { CharacterId } from '../types/game';
 
 interface LoginScreenProps {
@@ -43,75 +43,27 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   return (
-    <div
-      dir="rtl"
-      className="fixed inset-0 flex items-center justify-center overflow-y-auto bg-slate-950 p-3 sm:p-5"
-    >
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_top,_rgba(245,158,11,0.16),_transparent_55%),radial-gradient(circle_at_bottom,_rgba(220,38,38,0.12),_transparent_60%)]" />
-
-      <div className="relative z-10 my-auto w-full max-w-4xl rounded-2xl border border-amber-400/25 bg-slate-900/95 p-4 shadow-2xl sm:p-6">
-        <div className="border-b border-slate-800 pb-3">
-          <div className="flex items-center gap-1.5 text-amber-400">
-            <Flame className="h-4 w-4" />
-            <span className="text-xs font-semibold">لوبي فيسترويا · أونلاين 3D</span>
-          </div>
-          <h1 className="font-display mt-1 text-xl font-extrabold text-white">
-            مدينة فيسترويا · باكوغان
-          </h1>
+    <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center overflow-auto bg-black p-3">
+      <div className="relative my-auto w-full max-w-4xl text-center">
+        <div className="relative z-10 mx-auto -mb-5 flex flex-col items-center">
+          <div className="flex h-24 w-24 items-center justify-center rounded-full border-[6px] border-white bg-red-600 text-5xl font-black text-white shadow-[0_0_16px_#ef4444] sm:h-36 sm:w-36">爆</div>
+          <h1 dir="ltr" className="relative -mt-10 border-y-4 border-slate-300 bg-white px-6 text-4xl font-black tracking-wider text-black sm:text-6xl">BAKUGAN</h1>
+          <div dir="ltr" className="bg-white px-4 py-1 text-xs font-black tracking-widest text-black sm:text-base">BATTLE BRAWLERS</div>
         </div>
-
-        {/* Username & Login Actions */}
-        <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/65 p-3.5">
-          <label htmlFor="username-input" className="block text-xs font-bold text-slate-200">
-            اسم المستخدم (إلزامي)
-          </label>
-          <input
-            id="username-input"
-            type="text"
-            maxLength={24}
-            value={username}
-            onChange={(e) => {
-              setUsername(e.target.value);
-              if (validationError) setValidationError(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleGuest();
-            }}
-            placeholder="مثال: فارس_باكوغان"
-            className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs text-white placeholder-slate-500 outline-none focus:border-amber-400 sm:text-sm"
-          />
-
-          {(validationError || errorMsg) && (
-            <div className="mt-2.5 rounded-lg border border-rose-500/40 bg-rose-950/60 px-2.5 py-1.5 text-[11px] text-rose-200">
-              {validationError || errorMsg}
-            </div>
-          )}
-
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <button
-              type="button"
-              disabled={loading}
-              onClick={handleGoogle}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-white px-3 py-2.5 text-xs font-bold text-slate-900 shadow transition hover:bg-slate-100 disabled:opacity-50 sm:text-sm"
-            >
-              <Shield className="h-4 w-4 shrink-0 text-amber-600" />
-              <span>{loading ? 'جارٍ الدخول...' : 'الدخول بحساب كوكل'}</span>
+        <div className="rounded-[2rem] border-4 border-slate-300 bg-[#052563] px-4 pb-5 pt-9 shadow-[0_0_24px_#007bff,inset_0_0_20px_#00bfff] sm:px-8">
+          <label htmlFor="username-input" className="mb-2 block text-sm font-bold text-white">اسم اللاعب</label>
+          <input id="username-input" maxLength={24} value={username}
+            onChange={(e) => { setUsername(e.target.value); setValidationError(null); }}
+            placeholder="اكتب اسمك" className="mx-auto mb-4 block w-full max-w-sm rounded-xl border-2 border-cyan-400 bg-blue-950 px-4 py-2 text-center text-white" />
+          {(validationError || errorMsg) && <p className="mb-3 text-sm text-red-200">{validationError || errorMsg}</p>}
+          <div dir="ltr" className="grid grid-cols-2 gap-3">
+            <button disabled={loading} onClick={handleGoogle} className="flex items-center justify-center gap-2 rounded-2xl border-4 border-cyan-400 bg-white px-2 py-4 font-black text-blue-950 shadow-[0_0_12px_#00bfff] disabled:opacity-50 sm:gap-5 sm:text-2xl">
+              <span className="text-3xl font-black text-blue-600">G</span><span dir="rtl">{loading ? 'جارٍ الدخول...' : 'تسجيل دخول عبر كوكل'}</span>
             </button>
-
-            <button
-              type="button"
-              disabled={loading}
-              onClick={handleGuest}
-              className="flex w-full items-center justify-center gap-2 rounded-lg border border-amber-400/50 bg-amber-500/20 px-3 py-2.5 text-xs font-bold text-amber-200 transition hover:bg-amber-500/30 disabled:opacity-50 sm:text-sm"
-            >
-              <UserCheck className="h-4 w-4 shrink-0" />
-              <span>{loading ? 'جارٍ التجهيز...' : 'الدخول كضيف (كوست)'}</span>
+            <button disabled={loading} onClick={handleGuest} className="flex items-center justify-center gap-2 rounded-2xl border-4 border-amber-400 bg-yellow-400 px-2 py-4 font-black text-blue-950 shadow-[0_0_12px_#00bfff] disabled:opacity-50 sm:gap-5 sm:text-2xl">
+              <UserRound className="h-8 w-8 fill-blue-950" /><span dir="rtl">{loading ? 'جارٍ الدخول...' : 'متابعة كضيف (Ghost)'}</span>
             </button>
           </div>
-
-          <p className="mt-2.5 text-center text-[11px] text-slate-400">
-            بعد الدخول: المس واسحب في أي مكان على الشاشة للمشي بدون أزرار.
-          </p>
         </div>
       </div>
     </div>
