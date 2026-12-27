@@ -5,6 +5,9 @@ import {
   MonitorPlay,
   RefreshCw,
   ScrollText,
+  Store,
+  Backpack,
+  Settings,
   Swords,
   Trophy,
   Users,
@@ -25,6 +28,7 @@ import { QUEST_MAP, REALMS } from './game/worlds/worldRegistry';
 import { getArenaOrigin, getBakuganForCharacter } from './services/arenaBridge';
 import {
   autoSaveProgress,
+  changeUsernameOnce,
   fetchServerFriendsState,
   linkGuestToGoogle,
   LoadedSession,
@@ -71,6 +75,9 @@ function computeLevelFromXp(xp: number): number {
 export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [usernameDraft, setUsernameDraft] = useState('');
+  const [renameBusy, setRenameBusy] = useState(false);
   const [quality, setQuality] = useState<'low' | 'high'>(() => {
     try { return localStorage.getItem('bak-quality') === 'low' ? 'low' : 'high'; } catch { return 'high'; }
   });
@@ -283,6 +290,27 @@ export default function App() {
     },
     []
   );
+
+  const handleRename = async () => {
+    const current = profileRef.current;
+    const name = usernameDraft.trim();
+    if (!current || renameBusy) return;
+    if (current.usernameChangeUsed) { showToast('استخدمت فرصة تغيير الاسم مسبقاً'); return; }
+    setRenameBusy(true);
+    try {
+      const updated = await changeUsernameOnce(modeRef.current, current, name);
+      profileRef.current = updated;
+      setProfile(updated);
+      const currentSave = saveRef.current;
+      if (currentSave) await commitSaveNow(updated, currentSave);
+      setUsernameDraft('');
+      showToast('تم تغيير الاسم بنجاح');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'تعذر تغيير الاسم');
+    } finally {
+      setRenameBusy(false);
+    }
+  };
 
   // Periodic Auto-Save every 4 seconds if dirty
   useEffect(() => {
@@ -1264,33 +1292,58 @@ export default function App() {
           </div>
         )}
         {/* Full-screen 3D World Viewport — Zero movement buttons */}
-        <div className="fixed top-3 left-3 z-40 flex gap-2" dir="rtl">
-          <button className="rounded-xl bg-slate-900/90 px-3 py-2 text-white" onClick={() => setSettingsOpen(true)}>⚙ الإعدادات</button>
-          <button className="rounded-xl bg-amber-600 px-3 py-2 text-white" onClick={() => setShopOpen(true)}>المتجر · {profile.coins} 🪙</button>
+        <div className="fixed top-3 left-3 z-40 flex items-center gap-3 rounded-full border border-white/10 bg-slate-950/35 px-3 py-2 text-white/90 backdrop-blur-md" dir="rtl">
+          <button aria-label="المتجر" title="المتجر" className="flex items-center gap-1.5 text-xs font-medium text-white/90" onClick={() => setShopOpen(true)}><Store size={15} strokeWidth={1.7}/><span>المتجر</span></button>
+          <span className="h-4 w-px bg-white/20"/>
+          <button aria-label="الخزانة" title="الخزانة" className="flex items-center gap-1.5 text-xs font-medium text-white/90" onClick={() => setVaultOpen(true)}><Backpack size={15} strokeWidth={1.7}/><span>الخزانة</span></button>
+          <span className="h-4 w-px bg-white/20"/>
+          <button aria-label="الإعدادات" title="الإعدادات" className="flex items-center gap-1.5 text-xs font-medium text-white/90" onClick={() => { setUsernameDraft(profile.username); setSettingsOpen(true); }}><Settings size={15} strokeWidth={1.7}/><span>الإعدادات</span></button>
         </div>
-        {settingsOpen && <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-          <div className="rounded-2xl bg-slate-900 p-5 text-white space-y-3">
-            <h2>الإعدادات</h2><p>جودة الرسومات</p>
-            {(['low','high'] as const).map(q => <button key={q} className="rounded-lg bg-slate-700 px-3 py-2 ml-2" onClick={() => { setQuality(q); try { localStorage.setItem('bak-quality', q); } catch {} }}>{q === 'low' ? 'أداء' : 'عالية'} {quality === q ? '✓' : ''}</button>)}
-            <div><button className="rounded-lg bg-red-700 px-3 py-2" onClick={() => void handleLogout()}>تسجيل الخروج</button></div>
-            <button onClick={() => setSettingsOpen(false)}>إغلاق</button>
+        {settingsOpen && <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-slate-900 p-5 text-white space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between"><h2 className="text-lg font-bold">الإعدادات</h2><button aria-label="إغلاق" onClick={() => setSettingsOpen(false)}><X size={18}/></button></div>
+            <div><p className="mb-2 text-sm text-white/70">جودة الرسومات</p>
+            {(['low','high'] as const).map(q => <button key={q} className="rounded-lg bg-slate-700 px-3 py-2 ml-2 text-sm" onClick={() => { setQuality(q); try { localStorage.setItem('bak-quality', q); } catch {} }}>{q === 'low' ? 'أداء' : 'عالية'} {quality === q ? '✓' : ''}</button>)}</div>
+            <div className="space-y-2 border-t border-white/10 pt-3">
+              <p className="text-sm font-semibold">تغيير اسم اللاعب</p>
+              {profile.usernameChangeUsed ? <p className="text-xs text-amber-200/80">تم استخدام فرصة تغيير الاسم. لا يمكن تغييره مرة أخرى.</p> : <>
+                <input value={usernameDraft} onChange={(e) => setUsernameDraft(e.target.value)} maxLength={20} minLength={3} placeholder="اسم جديد (3 إلى 20 حرفاً)" className="w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white outline-none focus:border-white/40"/>
+                <button disabled={renameBusy || usernameDraft.trim().length < 3 || usernameDraft.trim() === profile.username} onClick={() => void handleRename()} className="w-full rounded-lg bg-white/15 px-3 py-2 text-sm font-semibold disabled:opacity-40">{renameBusy ? 'جارٍ الحفظ...' : 'تأكيد تغيير الاسم (مرة واحدة)'}</button>
+                <p className="text-[11px] text-white/45">يُرفض الاسم إذا كان مستخدماً من لاعب آخر.</p>
+              </>}
+            </div>
+            <button className="w-full rounded-lg bg-red-700/90 px-3 py-2 text-sm" onClick={() => void handleLogout()}>تسجيل الخروج</button>
+            <button className="w-full text-sm text-white/60" onClick={() => setSettingsOpen(false)}>إغلاق</button>
           </div>
         </div>}
-        {shopOpen && <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-          <div className="rounded-2xl bg-slate-900 p-5 text-white space-y-3">
-            <h2>المتجر</h2><p>رصيد العملات: {profile.coins}</p>
-            <button className="rounded-lg bg-amber-600 px-3 py-2 disabled:opacity-50" disabled={profile.coins < 30} onClick={() => {
-              const p = profileRef.current;
-              const sv = saveRef.current;
-              if (!p || !sv || p.coins < 30) return;
-              const xp = p.xp + 100;
-              const next = { ...p, coins: p.coins - 30, xp, level: computeLevelFromXp(xp) };
-              profileRef.current = next;
-              setProfile(next);
-              void commitSaveNow(next, sv);
-              showToast('تم شراء 100 خبرة مقابل 30 عملة');
-            }}>شراء 100 خبرة · 30 🪙</button>
-            <button onClick={() => setShopOpen(false)}>إغلاق</button>
+        {shopOpen && <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-slate-900 p-5 text-white shadow-2xl">
+            <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-bold">المتجر</h2><button onClick={() => setShopOpen(false)}><X size={18}/></button></div>
+            <p className="mb-4 text-xs text-white/60">رصيد العملات: {profile.coins} 🪙</p>
+            <section className="mb-4 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+              <h3 className="mb-1 text-sm font-bold">الشخصيات</h3>
+              <p className="text-xs leading-6 text-white/55">ستظهر الشخصيات القابلة للاقتناء هنا بعد إضافة ملفاتها ثلاثية الأبعاد وحركاتها الأصلية. لم نضع شخصيات وهمية أو نخصم عملات مقابل عناصر غير جاهزة.</p>
+            </section>
+            <section className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+              <h3 className="mb-1 text-sm font-bold">الباكوغان</h3>
+              <p className="text-xs leading-6 text-white/55">ستظهر الباكوغان القابلة للاقتناء هنا بعد إضافة مجسماتها وبياناتها. دراجونويد الأساسي محفوظ في خزانة اللاعب.</p>
+            </section>
+            <button className="mt-4 w-full rounded-lg bg-white/10 px-3 py-2 text-sm" onClick={() => setShopOpen(false)}>إغلاق</button>
+          </div>
+        </div>}
+        {vaultOpen && <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-slate-900 p-5 text-white shadow-2xl">
+            <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">الخزانة</h2><button onClick={() => setVaultOpen(false)}><X size={18}/></button></div>
+            <section className="mb-4">
+              <h3 className="mb-2 text-sm font-bold text-white/75">الشخصيات المملوكة</h3>
+              {(profile.ownedCharacterIds || ['dan_kuso']).includes('dan_kuso') ? <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] p-3"><div className="flex items-center gap-3"><img src="/assets/bakugan/brawler_0.jpg" alt="دان كوسو" className="h-12 w-12 rounded-lg object-cover"/><div><p className="text-sm font-semibold">دان كوسو</p><p className="text-[11px] text-emerald-300">مملوك · الشخصية الحالية</p></div></div><span className="text-xs text-white/50">مفعّل</span></div> : <p className="text-xs text-white/45">لا توجد شخصيات بعد.</p>}
+            </section>
+            <section>
+              <h3 className="mb-2 text-sm font-bold text-white/75">الباكوغان المملوكة</h3>
+              {(profile.ownedBakuganIds || ['dragonoid']).includes('dragonoid') ? <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] p-3"><div><p className="text-sm font-semibold">دراجونويد (Drago Ignis)</p><p className="text-[11px] text-emerald-300">مملوك · مرتبط بدان</p></div><span className="text-xs text-white/50">مفعّل</span></div> : <p className="text-xs text-white/45">لا توجد باكوغان بعد.</p>}
+            </section>
+            <p className="mt-4 text-[11px] leading-5 text-white/40">تُعرض هنا العناصر التي يملكها الحساب فقط. ستظهر خيارات التفعيل عند إضافة شخصيات وباكوغان إضافية مدعومة.</p>
+            <button className="mt-4 w-full rounded-lg bg-white/10 px-3 py-2 text-sm" onClick={() => setVaultOpen(false)}>إغلاق</button>
           </div>
         </div>}
         <World3DViewport
