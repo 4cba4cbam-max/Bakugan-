@@ -8,7 +8,7 @@ import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { BattleEngine } from './src/arena/server/battleEngine.ts';
 import { registerArenaApiRoutes } from './src/arena/arenaApi.ts';
-import { BAKUGAN_SHOP_ITEMS, BAKUGAN_SHOP_MAP } from './src/game/shopCatalog.ts';
+import { BAKUGAN_SHOP_MAP } from './src/game/shopCatalog.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
