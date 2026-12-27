@@ -24,6 +24,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
 import { serverApiUrl } from './serverUrl';
+import { BAKUGAN_SHOP_MAP } from '../game/shopCatalog';
 import { normalizeCharacterId, characterForGoogleAccount } from '../game/characters';
 import {
   CharacterId,
@@ -58,6 +59,18 @@ const VALID_WORLD_IDS: ReadonlySet<string> = new Set([
 
 function sanitizeWorldId(raw: unknown): WorldId {
   return typeof raw === 'string' && VALID_WORLD_IDS.has(raw) ? (raw as WorldId) : 'lobby';
+}
+
+function normalizeOwnedBakuganIds(raw: unknown): string[] {
+  const ids = Array.isArray(raw)
+    ? raw.map((id) => id === 'dragonoid' ? 'drago-ignis' : id).filter((id): id is string => typeof id === 'string' && Boolean(BAKUGAN_SHOP_MAP[id]))
+    : [];
+  return Array.from(new Set(['drago-ignis', ...ids]));
+}
+
+function normalizeActiveBakuganId(raw: unknown, owned: string[]): string {
+  const id = raw === 'dragonoid' ? 'drago-ignis' : raw;
+  return typeof id === 'string' && owned.includes(id) ? id : 'drago-ignis';
 }
 
 function createDefaultProfile(
@@ -121,8 +134,8 @@ async function syncToServerApi(profile: PlayerProfile, save: PlayerSave): Promis
         discoveredWorlds: save.discoveredWorlds,
         questProgress: save.questProgress,
         ownedCharacterIds: profile.ownedCharacterIds || ['dan_kuso'],
-        ownedBakuganIds: profile.ownedBakuganIds || ['drago-ignis'],
-        activeBakuganId: profile.activeBakuganId || 'drago-ignis',
+        ownedBakuganIds: normalizeOwnedBakuganIds(profile.ownedBakuganIds),
+        activeBakuganId: normalizeActiveBakuganId(profile.activeBakuganId, normalizeOwnedBakuganIds(profile.ownedBakuganIds)),
       }),
     });
   } catch {
@@ -171,6 +184,8 @@ async function upsertFirebaseAccount(
   }
   if (existingProfile?.usernameChangeUsed && existingProfile.username) cleanName = existingProfile.username;
   const safeWorldId = sanitizeWorldId(existingProfile?.worldId);
+  const ownedBakuganIds = normalizeOwnedBakuganIds(existingProfile?.ownedBakuganIds);
+  const activeBakuganId = normalizeActiveBakuganId(existingProfile?.activeBakuganId, ownedBakuganIds);
   const accountCharacter = characterForGoogleAccount(isGuest ? null : auth.currentUser);
   const activeCharacter = accountCharacter === 'star_mage' ? 'star_mage' : normalizeCharacterId(existingProfile?.characterId);
   const profile: PlayerProfile = existingProfile
@@ -182,8 +197,8 @@ async function upsertFirebaseAccount(
         isGuest,
         online: true,
         ownedCharacterIds: existingProfile.ownedCharacterIds || ['dan_kuso'],
-        ownedBakuganIds: existingProfile.ownedBakuganIds || ['drago-ignis'],
-        activeBakuganId: existingProfile.activeBakuganId || 'drago-ignis',
+        ownedBakuganIds,
+        activeBakuganId,
         usernameChangeUsed: Boolean(existingProfile.usernameChangeUsed),
         worldId: safeWorldId,
         posX:
@@ -383,8 +398,8 @@ export async function loginAsGuest(
             worldId: safeWorld,
             characterId: normalizeCharacterId((data.player as any).characterId),
             ownedCharacterIds: Array.isArray((data.player as any).ownedCharacterIds) ? (data.player as any).ownedCharacterIds : ['dan_kuso'],
-            ownedBakuganIds: Array.isArray((data.player as any).ownedBakuganIds) ? (data.player as any).ownedBakuganIds : ['drago-ignis'],
-            activeBakuganId: (data.player as any).activeBakuganId || 'drago-ignis',
+            ownedBakuganIds: normalizeOwnedBakuganIds((data.player as any).ownedBakuganIds),
+            activeBakuganId: normalizeActiveBakuganId((data.player as any).activeBakuganId, normalizeOwnedBakuganIds((data.player as any).ownedBakuganIds)),
             usernameChangeUsed: Boolean((data.player as any).usernameChangeUsed),
           };
           save = {
@@ -526,8 +541,8 @@ export async function autoSaveProgress(
           worldId: safeProfile.worldId,
           online: true,
           ownedCharacterIds: safeProfile.ownedCharacterIds || ['dan_kuso'],
-          ownedBakuganIds: safeProfile.ownedBakuganIds || ['drago-ignis'],
-          activeBakuganId: safeProfile.activeBakuganId || 'drago-ignis',
+          ownedBakuganIds: normalizeOwnedBakuganIds(safeProfile.ownedBakuganIds),
+          activeBakuganId: normalizeActiveBakuganId(safeProfile.activeBakuganId, normalizeOwnedBakuganIds(safeProfile.ownedBakuganIds)),
           usernameChangeUsed: Boolean(safeProfile.usernameChangeUsed),
           updatedAt: serverTimestamp(),
         }),
