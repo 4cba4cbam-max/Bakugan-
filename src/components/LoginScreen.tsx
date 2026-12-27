@@ -20,7 +20,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   return (
     <div dir="rtl" className="fixed inset-0 z-50 flex items-center justify-center overflow-auto bg-black p-2">
       <div className="flex w-full max-w-5xl flex-col items-center">
-        <div className="relative w-full" style={{maxWidth: 'min(100%, calc((100dvh - 36px) * 1.2498))'}}>
+        <div className="relative w-full" style={{maxWidth: 'min(86vw, calc((100dvh - 100px) * 1.2498))'}}>
           <img src="/images/bakugan-login.png" alt="BAKUGAN Battle Brawlers" className="block w-full select-none" draggable={false} />
           <button type="button" aria-label="تسجيل دخول عبر كوكل" disabled={loading} onClick={handleGoogle}
             className="absolute rounded-2xl bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-wait"
