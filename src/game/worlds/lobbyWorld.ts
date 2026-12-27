@@ -34,17 +34,16 @@ export const LOBBY_REALM: RealmDefinition = {
   hemiSkyColor: 0xd2eaff,
   hemiGroundColor: 0x85838a,
   hemiIntensity: 1.15,
-  radius: 130,
-  indoorCamera: { dist: 1.35, height: 1.85 },
+  worldModelUrl: '/models/world/pine_forest_at_sunset.glb',
+  worldModelScale: 1.0,
+  worldModelOffset: { x: 0, y: 0, z: 0 },
+  radius: 160,
+
   spawnX: 1.5,
   spawnZ: 10.6,
   particleColor: 0xfbbf24,
   hideBorderRing: true,
-  reservedCenterZone: {
-    radius: 6.75,
-    scale: 0.82,
-    hydranoidChamber: true,
-  },
+
   portals: [],
   npcs: [],
   collectibles: [],
