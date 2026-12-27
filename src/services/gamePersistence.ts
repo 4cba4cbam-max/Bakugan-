@@ -304,7 +304,13 @@ export async function loginAsGuest(
       guestUid = `guest_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     }
 
-    let profile = createDefaultProfile(guestUid, username, characterId, true);
+    const nameResponse = await fetch('/api/guest/name', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ uid: guestUid }),
+    });
+    if (!nameResponse.ok) throw new Error('تعذر تخصيص اسم الضيف');
+    const { username: guestName } = await nameResponse.json() as { username: string };
+    let profile = createDefaultProfile(guestUid, guestName, characterId, true);
     let save = createDefaultSave(guestUid);
 
     try {
