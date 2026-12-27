@@ -20,7 +20,7 @@ import { ProfileDrawer } from './components/ProfileDrawer';
 import { QuestsDrawer } from './components/QuestsDrawer';
 import { World3DViewport } from './components/World3DViewport';
 import { OpeningScreen } from './components/OpeningScreen';
-import { CHARACTER_MAP, normalizeCharacterId } from './game/characters';
+import { CHARACTER_MAP, normalizeCharacterId, characterForGoogleAccount } from './game/characters';
 import { QUEST_MAP, REALMS } from './game/worlds/worldRegistry';
 import { getArenaOrigin, getBakuganForCharacter } from './services/arenaBridge';
 import {
@@ -170,12 +170,13 @@ export default function App() {
 
   const applySession = useCallback((session: LoadedSession) => {
     const validWorldId: WorldId = 'lobby';
+    const activeCharacter = characterForGoogleAccount(session.mode === 'firebase' && auth.currentUser?.uid === session.profile.uid ? auth.currentUser : null);
     const normalizedProfile: PlayerProfile =
       validWorldId === session.profile.worldId
-        ? { ...session.profile, characterId: 'dan_kuso' }
+        ? { ...session.profile, characterId: activeCharacter }
         : {
             ...session.profile,
-            characterId: 'dan_kuso',
+            characterId: activeCharacter,
             worldId: 'lobby',
             posX: REALMS.lobby.spawnX,
             posZ: REALMS.lobby.spawnZ,
@@ -771,7 +772,6 @@ export default function App() {
         : [...s.discoveredWorlds, targetWorldId];
       let nextProfile: PlayerProfile = {
         ...p,
-        characterId: 'dan_kuso',
         worldId: targetWorldId,
         posX: nextX,
         posZ: nextZ,
