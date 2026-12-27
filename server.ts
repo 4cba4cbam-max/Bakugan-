@@ -707,7 +707,7 @@ async function startServer() {
       ownedCharacterIds: Array.isArray(body.ownedCharacterIds) ? Array.from(new Set(body.ownedCharacterIds.filter((id) => id === 'dan_kuso' || id === 'star_mage'))).slice(0, 20) : existing?.ownedCharacterIds || ['dan_kuso'],
       ownedBakuganIds,
       activeBakuganId,
-      usernameChangeUsed: Boolean(existing?.usernameChangeUsed),
+      usernameChangeUsed: Boolean(existing?.usernameChangeUsed || body.usernameChangeUsed),
       updatedAt: Date.now(),
     };
     store.players[uid] = updated;
