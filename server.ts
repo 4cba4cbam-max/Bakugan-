@@ -55,6 +55,10 @@ interface StoredPlayer {
   collectedItems: string[];
   discoveredWorlds: string[];
   questProgress: Record<string, number>;
+  ownedCharacterIds?: string[];
+  ownedBakuganIds?: string[];
+  activeBakuganId?: string;
+  usernameChangeUsed?: boolean;
   updatedAt: number;
 }
 
@@ -698,11 +702,36 @@ async function startServer() {
         body.questProgress && typeof body.questProgress === 'object'
           ? body.questProgress
           : existing?.questProgress || {},
+      ownedCharacterIds: Array.isArray(body.ownedCharacterIds) ? body.ownedCharacterIds.filter((id) => id === 'dan_kuso').slice(0, 20) : existing?.ownedCharacterIds || ['dan_kuso'],
+      ownedBakuganIds: Array.isArray(body.ownedBakuganIds) ? body.ownedBakuganIds.filter((id) => id === 'dragonoid').slice(0, 100) : existing?.ownedBakuganIds || ['dragonoid'],
+      activeBakuganId: body.activeBakuganId === 'dragonoid' && (existing?.ownedBakuganIds || ['dragonoid']).includes('dragonoid') ? 'dragonoid' : existing?.activeBakuganId || 'dragonoid',
+      usernameChangeUsed: Boolean(existing?.usernameChangeUsed),
       updatedAt: Date.now(),
     };
     store.players[uid] = updated;
     scheduleFlushStore();
     res.json({ ok: true, player: updated });
+  });
+
+  app.post('/api/player/rename', (req, res) => {
+    const uid = typeof req.body?.uid === 'string' ? req.body.uid.trim().slice(0, 128) : '';
+    const username = typeof req.body?.username === 'string' ? req.body.username.trim().normalize('NFC') : '';
+    if (!uid || username.length < 3 || username.length > 20 || /[<>\u0000-\u001f]/u.test(username)) {
+      res.status(400).json({ error: 'الاسم يجب أن يكون بين 3 و20 حرفاً' });
+      return;
+    }
+    const player = store.players[uid];
+    if (!player) { res.status(404).json({ error: 'الحساب غير موجود' }); return; }
+    if (player.usernameChangeUsed) { res.status(409).json({ error: 'يمكن تغيير الاسم مرة واحدة فقط' }); return; }
+    const usernameLower = username.toLocaleLowerCase();
+    const duplicate = Object.values(store.players).some((p) => p.uid !== uid && p.usernameLower === usernameLower);
+    if (duplicate) { res.status(409).json({ error: 'هذا الاسم مستخدم، اختر اسماً آخر' }); return; }
+    player.username = username;
+    player.usernameLower = usernameLower;
+    player.usernameChangeUsed = true;
+    player.updatedAt = Date.now();
+    scheduleFlushStore();
+    res.json({ ok: true, player });
   });
 
   app.get('/api/player/:uid', (req, res) => {
@@ -714,7 +743,7 @@ async function startServer() {
     res.json({
       player: {
         ...found,
-        characterId: 'dan_kuso',
+        characterId: found.characterId || 'dan_kuso',
         worldId: sanitizeServerWorldId(found.worldId),
       },
     });
