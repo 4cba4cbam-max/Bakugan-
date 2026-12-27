@@ -665,10 +665,9 @@ async function startServer() {
     }
     const uid = body.uid.slice(0, 128);
     const existing = store.players[uid];
-    const username =
-      typeof body.username === 'string'
-        ? body.username.trim().slice(0, 24)
-        : existing?.username || 'مغامر';
+    // Once a player exists, only /api/player/rename may change the username.
+    const username = existing?.username ||
+      (typeof body.username === 'string' ? body.username.trim().slice(0, 24) : 'مغامر');
     const nextWorldId = sanitizeServerWorldId(body.worldId ?? existing?.worldId);
     const updated: StoredPlayer = {
       uid,
