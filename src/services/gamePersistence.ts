@@ -23,6 +23,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import { serverApiUrl } from './serverUrl';
 import { normalizeCharacterId, characterForGoogleAccount } from '../game/characters';
 import {
   CharacterId,
@@ -96,7 +97,7 @@ function createDefaultSave(uid: string): PlayerSave {
 
 async function syncToServerApi(profile: PlayerProfile, save: PlayerSave): Promise<void> {
   try {
-    await fetch('/api/player/save', {
+    await fetch(serverApiUrl('/api/player/save'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -321,7 +322,7 @@ export async function loginAsGuest(
     let save = createDefaultSave(guestUid);
 
     try {
-      const res = await fetch(`/api/player/${encodeURIComponent(guestUid)}`);
+      const res = await fetch(serverApiUrl(`/api/player/${encodeURIComponent(guestUid)}`));
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
         const data = (await res.json()) as {
@@ -561,7 +562,7 @@ export async function searchPlayersByUsername(
   >();
 
   try {
-    const res = await fetch(`/api/players/search?q=${encodeURIComponent(lower)}`);
+    const res = await fetch(serverApiUrl(`/api/players/search?q=${encodeURIComponent(lower)}`));
     if (res.ok) {
       const data = (await res.json()) as {
         players?: Array<{
@@ -756,7 +757,7 @@ export async function fetchServerFriendsState(uid: string): Promise<{
   friends: FriendRecord[];
   messages: FriendMessageRecord[];
 }> {
-  const res = await fetch(`/api/friends/${encodeURIComponent(uid)}`);
+  const res = await fetch(serverApiUrl(`/api/friends/${encodeURIComponent(uid)}`));
   if (!res.ok) {
     return { incomingRequests: [], outgoingRequests: [], friends: [], messages: [] };
   }
