@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { UserRound } from 'lucide-react';
 import { CharacterId } from '../types/game';
 
 interface LoginScreenProps {
