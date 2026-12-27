@@ -172,6 +172,17 @@ jobs:
               raise SystemExit("MainActivity not found")
           p.write_text(s)
           PY
+      - name: Store large game assets without compression
+        run: |
+          cat >> android/app/build.gradle <<'EOF'
+
+          android {
+              androidResources {
+                  noCompress += ["glb", "gltf", "fbx", "bin", "ktx2"]
+              }
+          }
+          EOF
+          echo 'org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8' >> android/gradle.properties
       - name: Sync Capacitor
         run: npx cap sync android
         timeout-minutes: 10
