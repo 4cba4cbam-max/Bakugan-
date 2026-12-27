@@ -952,7 +952,7 @@ export default function App() {
           uid: 'arena_ai_bot',
           username: 'منافس الساحة (AI)',
           characterId: 'dan_kuso',
-          selectedBakuganId: 'drago-ignis',
+          selectedBakuganId: 'shadow-reaper',
           arenaBakuganId: 'shadow-reaper',
           bakuganName: 'هايدرانويد',
           bakuganAttribute: 'Darkus',
