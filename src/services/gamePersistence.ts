@@ -136,6 +136,7 @@ async function syncToServerApi(profile: PlayerProfile, save: PlayerSave): Promis
         ownedCharacterIds: profile.ownedCharacterIds || ['dan_kuso'],
         ownedBakuganIds: normalizeOwnedBakuganIds(profile.ownedBakuganIds),
         activeBakuganId: normalizeActiveBakuganId(profile.activeBakuganId, normalizeOwnedBakuganIds(profile.ownedBakuganIds)),
+        usernameChangeUsed: Boolean(profile.usernameChangeUsed),
       }),
     });
   } catch {
@@ -344,9 +345,11 @@ export async function loginAsGuest(
     // Android APK has no Express API server. Keep guest identity local when
     // Firebase anonymous auth is unavailable instead of calling /api routes.
     let guestName = '';
+    let guestRenameUsed = false;
     try {
-      const saved = JSON.parse(localStorage.getItem(LOCAL_GUEST_KEY) || '{}') as { username?: string };
+      const saved = JSON.parse(localStorage.getItem(LOCAL_GUEST_KEY) || '{}') as { username?: string; usernameChangeUsed?: boolean };
       guestName = saved.username || '';
+      guestRenameUsed = Boolean(saved.usernameChangeUsed);
     } catch {
       // ignore invalid local guest data
     }
@@ -355,6 +358,7 @@ export async function loginAsGuest(
       guestName = 'User ' + guestNumber;
     }
     let profile = createDefaultProfile(guestUid, guestName, characterId, true);
+    profile.usernameChangeUsed = guestRenameUsed;
     let save = createDefaultSave(guestUid);
 
     try {
@@ -969,16 +973,27 @@ export async function changeUsernameOnce(
   profile: PlayerProfile,
   nextUsername: string
 ): Promise<PlayerProfile> {
+  const cleanName = nextUsername.trim().normalize('NFC');
+  const usernameLower = cleanName.toLocaleLowerCase();
+  if (mode === 'firebase' && auth.currentUser) {
+    const matches = await getDocs(query(collection(db, 'players'), where('usernameLower', '==', usernameLower), limit(2)));
+    if (matches.docs.some((match) => match.id !== profile.uid)) {
+      throw new Error('هذا الاسم مستخدم، اختر اسماً آخر');
+    }
+  }
   const response = await fetch(serverApiUrl('/api/player/rename'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ uid: profile.uid, username: nextUsername }),
+    body: JSON.stringify({ uid: profile.uid, username: cleanName }),
   });
   const payload = await response.json().catch(() => ({})) as { error?: string; player?: { username?: string; usernameChangeUsed?: boolean } };
   if (!response.ok || !payload.player?.username) {
     throw new Error(payload.error || 'تعذر تغيير الاسم');
   }
   const updated = { ...profile, username: payload.player.username, usernameLower: payload.player.username.toLowerCase(), usernameChangeUsed: true };
+  if (mode === 'server_guest') {
+    try { localStorage.setItem(LOCAL_GUEST_KEY, JSON.stringify({ uid: profile.uid, username: updated.username, usernameChangeUsed: true })); } catch { /* local persistence is best effort */ }
+  }
   if (mode === 'firebase' && auth.currentUser) {
     await updateDoc(doc(db, 'players', profile.uid), {
       username: updated.username,
