@@ -610,6 +610,16 @@ function recomputeLobbyEncounters() {
 
 async function startServer() {
   const app = express();
+  app.use((req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    if (req.method === 'OPTIONS') {
+      res.sendStatus(204);
+      return;
+    }
+    next();
+  });
   app.use(express.json({ limit: '256kb' }));
 
   const arenaSigningSecret = getArenaIntegrationSecret() || process.env.ARENA_SIGNING_SECRET || crypto.randomBytes(32).toString('hex');
