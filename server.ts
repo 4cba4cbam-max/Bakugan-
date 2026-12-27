@@ -1026,6 +1026,7 @@ async function startServer() {
   });
 
   wss.on('connection', (ws) => {
+    console.info('[LOBBY_WS] connected');
     aliveSockets.set(ws, true);
     ws.on('pong', () => {
       aliveSockets.set(ws, true);
@@ -1065,6 +1066,7 @@ async function startServer() {
         }
 
         if (data.type === 'player:join' && data.uid) {
+          console.info('[LOBBY_WS] join received', { uidSuffix: data.uid.slice(-6), worldId: data.worldId || 'lobby' });
           const existingPlayer = livePlayers.get(data.uid);
           const replacedExisting = Boolean(
             existingPlayer &&
@@ -1150,6 +1152,7 @@ async function startServer() {
             .filter((p) => p.uid !== player.uid)
             .map(serializeLivePlayer);
           ws.send(JSON.stringify({ type: 'world:state', players: others }));
+          console.info('[LOBBY_WS] world state sent', { uidSuffix: player.uid.slice(-6), otherPlayers: others.length });
           if (replacedExisting) {
             ws.send(
               JSON.stringify({
@@ -1730,8 +1733,9 @@ async function startServer() {
       }
     });
 
-    ws.on('close', () => {
+    ws.on('close', (code, reason) => {
       const uid = socketToUid.get(ws);
+      console.warn('[LOBBY_WS] closed', { code, reason: reason.toString(), uidSuffix: uid ? uid.slice(-6) : null });
       socketToUid.delete(ws);
       if (uid) {
         const current = livePlayers.get(uid);
