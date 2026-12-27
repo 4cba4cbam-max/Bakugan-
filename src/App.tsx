@@ -80,6 +80,7 @@ export default function App() {
     () => typeof navigator === 'undefined' || navigator.onLine
   );
   const [worldServerReady, setWorldServerReady] = useState(false);
+  const [hasOpenedWorld, setHasOpenedWorld] = useState(false);
 
   useEffect(() => {
     const handleOnline = () => setNetworkOnline(true);
@@ -443,6 +444,7 @@ export default function App() {
 
         if (msg.type === 'world:state' && msg.players) {
           setWorldServerReady(true);
+          setHasOpenedWorld(true);
           setRemotePlayers(
             (msg.players as RemotePlayer[]).map((p) => ({
               ...p,
@@ -1221,7 +1223,7 @@ export default function App() {
     return <OpeningScreen onComplete={finishOpening} />;
   }
 
-  if (profile && !worldServerReady) {
+  if (profile && !worldServerReady && !hasOpenedWorld) {
     return (
       <main dir="rtl" className="fixed inset-0 flex flex-col items-center justify-center gap-4 bg-slate-950 px-6 text-center text-white">
         <div className="text-3xl font-black tracking-widest">BAKUGAN</div>
@@ -1251,6 +1253,14 @@ export default function App() {
   return (
     <ErrorBoundary>
       <div dir="rtl" className="relative h-screen w-screen overflow-hidden bg-slate-950">
+        {profile && hasOpenedWorld && !worldServerReady && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/35 backdrop-blur-[1px] text-white pointer-events-auto">
+            <div className="flex flex-col items-center gap-1.5 rounded-xl bg-slate-950/20 px-4 py-3">
+              <RefreshCw size={15} strokeWidth={1.5} className="animate-spin opacity-60" />
+              <span className="text-xs font-light tracking-wide text-white/65">إعادة الاتصال</span>
+            </div>
+          </div>
+        )}
         {/* Full-screen 3D World Viewport — Zero movement buttons */}
         <div className="fixed top-3 left-3 z-40 flex gap-2" dir="rtl">
           <button className="rounded-xl bg-slate-900/90 px-3 py-2 text-white" onClick={() => setSettingsOpen(true)}>⚙ الإعدادات</button>
