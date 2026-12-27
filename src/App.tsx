@@ -62,7 +62,7 @@ import {
 import { auth } from './firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { soundEngine } from './utils/sound';
-import { GAME_SERVER_WS_URL, serverApiUrl } from './services/serverUrl';
+import { GAME_SERVER_WS_URL, serverApiUrl, ensureGameServerAvailable } from './services/serverUrl';
 
 function computeLevelFromXp(xp: number): number {
   return Math.max(1, Math.floor(Math.sqrt(xp / 100)) + 1);
@@ -241,6 +241,7 @@ export default function App() {
     setAuthLoading(true);
     setAuthError(null);
     try {
+      await ensureGameServerAvailable();
       const session = await loginWithGoogle(username, characterId);
       applySession(session);
     } catch (err) {
@@ -258,6 +259,7 @@ export default function App() {
     setAuthLoading(true);
     setAuthError(null);
     try {
+      await ensureGameServerAvailable();
       const session = await loginAsGuest(username, characterId);
       applySession(session);
     } catch (err) {
