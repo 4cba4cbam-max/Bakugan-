@@ -304,18 +304,26 @@ export async function loginAsGuest(
       guestUid = `guest_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     }
 
-    const nameResponse = await fetch('/api/guest/name', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ uid: guestUid }),
-    });
-    if (!nameResponse.ok) throw new Error('تعذر تخصيص اسم الضيف');
-    const { username: guestName } = await nameResponse.json() as { username: string };
+    // Android APK has no Express API server. Keep guest identity local when
+    // Firebase anonymous auth is unavailable instead of calling /api routes.
+    let guestName = '';
+    try {
+      const saved = JSON.parse(localStorage.getItem(LOCAL_GUEST_KEY) || '{}') as { username?: string };
+      guestName = saved.username || '';
+    } catch {
+      // ignore invalid local guest data
+    }
+    if (!guestName) {
+      const guestNumber = Math.floor(1000 + Math.random() * 9000);
+      guestName = 'User ' + guestNumber;
+    }
     let profile = createDefaultProfile(guestUid, guestName, characterId, true);
     let save = createDefaultSave(guestUid);
 
     try {
       const res = await fetch(`/api/player/${encodeURIComponent(guestUid)}`);
-      if (res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = (await res.json()) as {
           player?: {
             level: number;
@@ -370,7 +378,7 @@ export async function loginAsGuest(
     }
 
     try {
-      localStorage.setItem(LOCAL_GUEST_KEY, JSON.stringify({ uid: guestUid }));
+      localStorage.setItem(LOCAL_GUEST_KEY, JSON.stringify({ uid: guestUid, username: guestName }));
     } catch {
       // ignore
     }
