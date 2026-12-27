@@ -409,6 +409,7 @@ export default function App() {
     let reconnectAttempt = 0;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let pingTimer: ReturnType<typeof setInterval> | null = null;
+    let joinRetryTimer: ReturnType<typeof setInterval> | null = null;
     let activeWs: WebSocket | null = null;
 
     const connectWs = () => {
@@ -422,21 +423,37 @@ export default function App() {
         reconnectAttempt = 0;
         const current = profileRef.current;
         if (!current) return;
-        ws.send(
-          JSON.stringify({
-            type: 'player:join',
-            uid: current.uid,
-            username: current.username,
-            characterId: current.characterId,
-            selectedBakuganId: current.activeBakuganId || getBakuganForCharacter(current.characterId).bakuganId,
-            isGuest: current.isGuest,
-            worldId: current.worldId,
-            x: current.posX,
-            z: current.posZ,
-            facing: Math.PI,
-            level: current.level,
-          })
-        );
+        const joinPacket = JSON.stringify({
+          type: 'player:join',
+          uid: current.uid,
+          username: current.username,
+          characterId: current.characterId,
+          selectedBakuganId: current.activeBakuganId || getBakuganForCharacter(current.characterId).bakuganId,
+          isGuest: current.isGuest,
+          worldId: current.worldId,
+          x: current.posX,
+          z: current.posZ,
+          facing: Math.PI,
+          level: current.level,
+        });
+        const sendJoinPacket = () => {
+          if (ws.readyState === WebSocket.OPEN) ws.send(joinPacket);
+        };
+        sendJoinPacket();
+        // Mobile networks can complete the WebSocket upgrade while dropping the
+        // first application frame. Retry the idempotent join until the server
+        // confirms world:state, instead of leaving the APK on the loading screen.
+        if (joinRetryTimer) clearInterval(joinRetryTimer);
+        let joinRetries = 0;
+        joinRetryTimer = setInterval(() => {
+          if (ws.readyState !== WebSocket.OPEN || joinRetries >= 3) {
+            if (joinRetryTimer) clearInterval(joinRetryTimer);
+            joinRetryTimer = null;
+            return;
+          }
+          joinRetries += 1;
+          sendJoinPacket();
+        }, 2500);
 
         if (pingTimer) clearInterval(pingTimer);
         pingTimer = setInterval(() => {
@@ -513,7 +530,11 @@ export default function App() {
             return;
           }
 
-        if (msg.type === 'world:state' && msg.players) {
+        if (msg.type === 'world:state' && Array.isArray(msg.players)) {
+          if (joinRetryTimer) {
+            clearInterval(joinRetryTimer);
+            joinRetryTimer = null;
+          }
           setWorldServerReady(true);
           setHasOpenedWorld(true);
           setRemotePlayers(
@@ -735,6 +756,10 @@ export default function App() {
           clearInterval(pingTimer);
           pingTimer = null;
         }
+        if (joinRetryTimer) {
+          clearInterval(joinRetryTimer);
+          joinRetryTimer = null;
+        }
         if (fightTimeoutRef.current) {
           clearTimeout(fightTimeoutRef.current);
           fightTimeoutRef.current = null;
@@ -769,6 +794,10 @@ export default function App() {
       if (pingTimer) {
         clearInterval(pingTimer);
         pingTimer = null;
+      }
+      if (joinRetryTimer) {
+        clearInterval(joinRetryTimer);
+        joinRetryTimer = null;
       }
       if (fightTimeoutRef.current) {
         clearTimeout(fightTimeoutRef.current);
