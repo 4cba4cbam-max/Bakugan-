@@ -440,20 +440,20 @@ export default function App() {
           if (ws.readyState === WebSocket.OPEN) ws.send(joinPacket);
         };
         sendJoinPacket();
-        // Mobile networks can complete the WebSocket upgrade while dropping the
-        // first application frame. Retry the idempotent join until the server
-        // confirms world:state, instead of leaving the APK on the loading screen.
+        // Some Android WebViews complete the upgrade but the first data frame
+        // can be lost while the radio/network is waking up. Retry quickly while
+        // the socket is open; the server treats player:join as idempotent.
         if (joinRetryTimer) clearInterval(joinRetryTimer);
         let joinRetries = 0;
         joinRetryTimer = setInterval(() => {
-          if (ws.readyState !== WebSocket.OPEN || joinRetries >= 3) {
+          if (ws.readyState !== WebSocket.OPEN || joinRetries >= 12) {
             if (joinRetryTimer) clearInterval(joinRetryTimer);
             joinRetryTimer = null;
             return;
           }
           joinRetries += 1;
           sendJoinPacket();
-        }, 2500);
+        }, 400);
 
         if (pingTimer) clearInterval(pingTimer);
         pingTimer = setInterval(() => {
