@@ -169,6 +169,7 @@ async function upsertFirebaseAccount(
       cleanName = 'User ' + number;
     }
   }
+  if (existingProfile?.usernameChangeUsed && existingProfile.username) cleanName = existingProfile.username;
   const safeWorldId = sanitizeWorldId(existingProfile?.worldId);
   const activeCharacter = characterForGoogleAccount(isGuest ? null : auth.currentUser);
   const profile: PlayerProfile = existingProfile
@@ -179,6 +180,10 @@ async function upsertFirebaseAccount(
         characterId: activeCharacter,
         isGuest,
         online: true,
+        ownedCharacterIds: existingProfile.ownedCharacterIds || ['dan_kuso'],
+        ownedBakuganIds: existingProfile.ownedBakuganIds || ['dragonoid'],
+        activeBakuganId: existingProfile.activeBakuganId || 'dragonoid',
+        usernameChangeUsed: Boolean(existingProfile.usernameChangeUsed),
         worldId: safeWorldId,
         posX:
           safeWorldId === existingProfile.worldId && typeof existingProfile.posX === 'number'
@@ -224,6 +229,10 @@ async function upsertFirebaseAccount(
         posZ: profile.posZ,
         worldId: profile.worldId,
         online: true,
+        ownedCharacterIds: profile.ownedCharacterIds || ['dan_kuso'],
+        ownedBakuganIds: profile.ownedBakuganIds || ['dragonoid'],
+        activeBakuganId: profile.activeBakuganId || 'dragonoid',
+        usernameChangeUsed: Boolean(profile.usernameChangeUsed),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
