@@ -190,6 +190,11 @@ export interface PlayerProfile {
   posZ: number;
   worldId: WorldId;
   online: boolean;
+  /** Player-owned collection, persisted with the account. */
+  ownedCharacterIds?: CharacterId[];
+  ownedBakuganIds?: string[];
+  activeBakuganId?: string;
+  usernameChangeUsed?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
