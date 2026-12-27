@@ -482,7 +482,11 @@ export function createCharacterMesh(_rawCharId: CharacterId): CharacterModelRig 
     companionOrb,
   };
 
-  attachDan3DModelAsync(rig);
+  if (_rawCharId === 'star_mage') {
+    attachSolModelAsync(rig);
+  } else {
+    attachDan3DModelAsync(rig);
+  }
 
   return rig;
 }
@@ -1987,3 +1991,40 @@ export function createHydranoidContainmentChamber(isSoftwareGl: boolean): Hydran
 }
 
 
+
+/** Sol uses its own GLB and animations, independent of the Dan skeleton. */
+function attachSolModelAsync(rig: CharacterModelRig): void {
+  void import('three/addons/loaders/GLTFLoader.js')
+    .then(({ GLTFLoader }) => new GLTFLoader().loadAsync('/models/birds/sol.glb'))
+    .then((gltf) => {
+      if (rig.group.userData.disposed) return;
+      const model = gltf.scene;
+      model.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(model);
+      const size = bounds.getSize(new THREE.Vector3());
+      const center = bounds.getCenter(new THREE.Vector3());
+      const scale = 1.9 / Math.max(size.y, 0.001);
+      const holder = new THREE.Group();
+      holder.scale.setScalar(scale);
+      model.position.x -= center.x;
+      model.position.y -= bounds.min.y;
+      model.position.z -= center.z;
+      model.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+      });
+      holder.add(model);
+      rig.bodyPivot.clear();
+      rig.bodyPivot.add(holder);
+      rig.bodyPivot.visible = true;
+      const mixer = new THREE.AnimationMixer(model);
+      if (gltf.animations.length) mixer.clipAction(gltf.animations[0]).play();
+      rig.updateAnimation = (_moving, _cycle, _now, dt) => mixer.update(dt);
+    })
+    .catch((err) => {
+      console.error('Sol model failed to load; using Dan:', err);
+      attachDan3DModelAsync(rig);
+    });
+}
