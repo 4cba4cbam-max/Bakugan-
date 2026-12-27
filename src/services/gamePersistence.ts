@@ -82,8 +82,8 @@ function createDefaultProfile(
     worldId: 'lobby',
     online: true,
     ownedCharacterIds: ['dan_kuso'],
-    ownedBakuganIds: ['dragonoid'],
-    activeBakuganId: 'dragonoid',
+    ownedBakuganIds: ['drago-ignis'],
+    activeBakuganId: 'drago-ignis',
     usernameChangeUsed: false,
   };
 }
@@ -121,8 +121,8 @@ async function syncToServerApi(profile: PlayerProfile, save: PlayerSave): Promis
         discoveredWorlds: save.discoveredWorlds,
         questProgress: save.questProgress,
         ownedCharacterIds: profile.ownedCharacterIds || ['dan_kuso'],
-        ownedBakuganIds: profile.ownedBakuganIds || ['dragonoid'],
-        activeBakuganId: profile.activeBakuganId || 'dragonoid',
+        ownedBakuganIds: profile.ownedBakuganIds || ['drago-ignis'],
+        activeBakuganId: profile.activeBakuganId || 'drago-ignis',
       }),
     });
   } catch {
@@ -182,8 +182,8 @@ async function upsertFirebaseAccount(
         isGuest,
         online: true,
         ownedCharacterIds: existingProfile.ownedCharacterIds || ['dan_kuso'],
-        ownedBakuganIds: existingProfile.ownedBakuganIds || ['dragonoid'],
-        activeBakuganId: existingProfile.activeBakuganId || 'dragonoid',
+        ownedBakuganIds: existingProfile.ownedBakuganIds || ['drago-ignis'],
+        activeBakuganId: existingProfile.activeBakuganId || 'drago-ignis',
         usernameChangeUsed: Boolean(existingProfile.usernameChangeUsed),
         worldId: safeWorldId,
         posX:
@@ -231,8 +231,8 @@ async function upsertFirebaseAccount(
         worldId: profile.worldId,
         online: true,
         ownedCharacterIds: profile.ownedCharacterIds || ['dan_kuso'],
-        ownedBakuganIds: profile.ownedBakuganIds || ['dragonoid'],
-        activeBakuganId: profile.activeBakuganId || 'dragonoid',
+        ownedBakuganIds: profile.ownedBakuganIds || ['drago-ignis'],
+        activeBakuganId: profile.activeBakuganId || 'drago-ignis',
         usernameChangeUsed: Boolean(profile.usernameChangeUsed),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -251,8 +251,8 @@ async function upsertFirebaseAccount(
         worldId: profile.worldId,
         online: true,
         ownedCharacterIds: profile.ownedCharacterIds || ['dan_kuso'],
-        ownedBakuganIds: profile.ownedBakuganIds || ['dragonoid'],
-        activeBakuganId: profile.activeBakuganId || 'dragonoid',
+        ownedBakuganIds: profile.ownedBakuganIds || ['drago-ignis'],
+        activeBakuganId: profile.activeBakuganId || 'drago-ignis',
         usernameChangeUsed: Boolean(profile.usernameChangeUsed),
         updatedAt: serverTimestamp(),
       });
@@ -383,8 +383,8 @@ export async function loginAsGuest(
             worldId: safeWorld,
             characterId: normalizeCharacterId((data.player as any).characterId),
             ownedCharacterIds: Array.isArray((data.player as any).ownedCharacterIds) ? (data.player as any).ownedCharacterIds : ['dan_kuso'],
-            ownedBakuganIds: Array.isArray((data.player as any).ownedBakuganIds) ? (data.player as any).ownedBakuganIds : ['dragonoid'],
-            activeBakuganId: (data.player as any).activeBakuganId || 'dragonoid',
+            ownedBakuganIds: Array.isArray((data.player as any).ownedBakuganIds) ? (data.player as any).ownedBakuganIds : ['drago-ignis'],
+            activeBakuganId: (data.player as any).activeBakuganId || 'drago-ignis',
             usernameChangeUsed: Boolean((data.player as any).usernameChangeUsed),
           };
           save = {
@@ -526,8 +526,8 @@ export async function autoSaveProgress(
           worldId: safeProfile.worldId,
           online: true,
           ownedCharacterIds: safeProfile.ownedCharacterIds || ['dan_kuso'],
-          ownedBakuganIds: safeProfile.ownedBakuganIds || ['dragonoid'],
-          activeBakuganId: safeProfile.activeBakuganId || 'dragonoid',
+          ownedBakuganIds: safeProfile.ownedBakuganIds || ['drago-ignis'],
+          activeBakuganId: safeProfile.activeBakuganId || 'drago-ignis',
           usernameChangeUsed: Boolean(safeProfile.usernameChangeUsed),
           updatedAt: serverTimestamp(),
         }),
@@ -969,6 +969,40 @@ export async function changeUsernameOnce(
       username: updated.username,
       usernameLower: updated.usernameLower,
       usernameChangeUsed: true,
+      updatedAt: serverTimestamp(),
+    });
+  }
+  return updated;
+}
+
+
+/** Purchase a real, server-catalogued Bakugan. The server owns the price and coin deduction. */
+export async function purchaseBakuganOnce(
+  mode: PersistenceMode,
+  profile: PlayerProfile,
+  itemId: string
+): Promise<PlayerProfile> {
+  const response = await fetch(serverApiUrl('/api/store/purchase'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uid: profile.uid, itemId }),
+  });
+  const payload = await response.json().catch(() => ({})) as {
+    error?: string;
+    player?: { coins?: number; ownedBakuganIds?: string[]; activeBakuganId?: string };
+  };
+  if (!response.ok || !payload.player) throw new Error(payload.error || 'تعذر إتمام عملية الشراء');
+  const updated: PlayerProfile = {
+    ...profile,
+    coins: typeof payload.player.coins === 'number' ? payload.player.coins : profile.coins,
+    ownedBakuganIds: Array.isArray(payload.player.ownedBakuganIds) ? payload.player.ownedBakuganIds : profile.ownedBakuganIds || ['drago-ignis'],
+    activeBakuganId: payload.player.activeBakuganId || profile.activeBakuganId || 'drago-ignis',
+  };
+  if (mode === 'firebase' && auth.currentUser) {
+    await updateDoc(doc(db, 'players', profile.uid), {
+      coins: updated.coins,
+      ownedBakuganIds: updated.ownedBakuganIds,
+      activeBakuganId: updated.activeBakuganId,
       updatedAt: serverTimestamp(),
     });
   }
