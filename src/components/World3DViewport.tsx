@@ -209,6 +209,9 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
   onPositionCommit,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  // Shared by renderer setup and asynchronous world/texture loading callbacks.
+  const isMobilePerformanceMode = typeof window !== 'undefined' &&
+    window.matchMedia('(max-width: 760px), (pointer: coarse)').matches;
   const [labels, setLabels] = useState<FloatingLabel[]>([]);
   const [modelLoading, setModelLoading] = useState(() => Boolean(REALMS[worldId]?.worldModelUrl));
   const [modelProgress, setModelProgress] = useState<number | null>(() =>
@@ -352,8 +355,6 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
     const isSoftwareGl = detectSoftwareGl();
     // Mobile GPUs benefit from a lower render scale; the baked city already contains its lighting.
-    const isMobilePerformanceMode =
-      window.matchMedia('(max-width: 760px), (pointer: coarse)').matches;
     const renderer = new THREE.WebGLRenderer({
       // Keep edge smoothing on modern phones; software renderers stay on the safe path.
       antialias: !isSoftwareGl,
@@ -2335,7 +2336,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
             </svg>
             <span className="relative font-mono text-xs font-bold text-white">{modelProgress !== null ? `${Math.round(modelProgress)}%` : '…'}</span>
           </div>
-          <div className="mt-4 text-sm text-white/80">جاري تحميل المدينة</div>
+          <div className="mt-4 text-sm text-white/80">جاري تحميل العالم</div>
         </div>
       )}
 
