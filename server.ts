@@ -1748,14 +1748,11 @@ async function startServer() {
       }
     });
 
-    if (handshakeJoin) {
-      // Process the identity delivered with the WebSocket upgrade before relying on a client data frame.
-      queueMicrotask(() => {
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.emit('message', Buffer.from(JSON.stringify(handshakeJoin)), false);
-        }
-      });
-    }
+    // The client sends one explicit player:join frame after onopen.
+    // Do not synthesize an internal ws 'message' event from the URL handshake.
+    ws.on('error', (error) => {
+      console.error('[LOBBY_WS] socket error', { message: error.message });
+    });
 
     ws.on('close', (code, reason) => {
       const uid = socketToUid.get(ws);
