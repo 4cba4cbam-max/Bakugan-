@@ -182,15 +182,17 @@ const CHARACTER_BAKUGAN_META: Record<
   },
 };
 
-function normalizeServerCharacterId(_characterId?: string): string {
-  return 'dan_kuso';
+function normalizeServerCharacterId(characterId?: string): string {
+  return characterId === 'star_mage' ? 'star_mage' : 'dan_kuso';
 }
 
-function resolveLiveBakugan(_characterId: string, _selectedBakuganId?: string) {
+function resolveLiveBakugan(characterId: string, selectedBakuganId?: string) {
+  // Only Bakugan with real arena metadata may be selected; unknown IDs safely fall back to Drago.
+  const safeId = selectedBakuganId === 'dragonoid' ? 'dragonoid' : CHARACTER_BAKUGAN_META[normalizeServerCharacterId(characterId)]?.bakuganId || 'dragonoid';
   const base = CHARACTER_BAKUGAN_META.dan_kuso;
   return {
-    canonicalCharacterId: 'dan_kuso',
-    selectedBakuganId: base.bakuganId,
+    canonicalCharacterId: normalizeServerCharacterId(characterId),
+    selectedBakuganId: safeId,
     arenaBakuganId: base.arenaBakuganId,
     bakuganName: base.bakuganName,
     bakuganAttribute: base.bakuganAttribute,
@@ -673,7 +675,7 @@ async function startServer() {
       uid,
       username,
       usernameLower: username.toLowerCase(),
-      characterId: 'dan_kuso',
+      characterId: body.characterId === 'star_mage' ? 'star_mage' : (existing?.characterId === 'star_mage' ? 'star_mage' : 'dan_kuso'),
       isGuest: Boolean(body.isGuest ?? existing?.isGuest ?? true),
       level:
         typeof body.level === 'number'
@@ -701,9 +703,9 @@ async function startServer() {
         body.questProgress && typeof body.questProgress === 'object'
           ? body.questProgress
           : existing?.questProgress || {},
-      ownedCharacterIds: Array.isArray(body.ownedCharacterIds) ? body.ownedCharacterIds.filter((id) => id === 'dan_kuso').slice(0, 20) : existing?.ownedCharacterIds || ['dan_kuso'],
-      ownedBakuganIds: Array.isArray(body.ownedBakuganIds) ? body.ownedBakuganIds.filter((id) => id === 'dragonoid').slice(0, 100) : existing?.ownedBakuganIds || ['dragonoid'],
-      activeBakuganId: body.activeBakuganId === 'dragonoid' && (existing?.ownedBakuganIds || ['dragonoid']).includes('dragonoid') ? 'dragonoid' : existing?.activeBakuganId || 'dragonoid',
+      ownedCharacterIds: Array.isArray(body.ownedCharacterIds) ? Array.from(new Set(body.ownedCharacterIds.filter((id) => id === 'dan_kuso' || id === 'star_mage'))).slice(0, 20) : existing?.ownedCharacterIds || ['dan_kuso'],
+      ownedBakuganIds: Array.isArray(body.ownedBakuganIds) ? Array.from(new Set(body.ownedBakuganIds.filter((id) => id === 'dragonoid'))).slice(0, 100) : existing?.ownedBakuganIds || ['dragonoid'],
+      activeBakuganId: body.activeBakuganId === 'dragonoid' && (Array.isArray(body.ownedBakuganIds) ? body.ownedBakuganIds : existing?.ownedBakuganIds || ['dragonoid']).includes('dragonoid') ? 'dragonoid' : existing?.activeBakuganId || 'dragonoid',
       usernameChangeUsed: Boolean(existing?.usernameChangeUsed),
       updatedAt: Date.now(),
     };
@@ -1073,8 +1075,8 @@ async function startServer() {
           const player: LivePlayer = {
             uid: data.uid,
             username: (data.username || 'مغامر').slice(0, 24),
-            characterId: 'dan_kuso',
-            selectedBakuganId: 'dragonoid',
+            characterId: normalizeServerCharacterId(data.characterId),
+            selectedBakuganId: data.selectedBakuganId === 'dragonoid' ? 'dragonoid' : 'dragonoid',
             isGuest: Boolean(data.isGuest),
             worldId: safeWorld,
             x: typeof data.x === 'number' ? data.x : 1.5,
@@ -1088,12 +1090,22 @@ async function startServer() {
           socketToUid.set(ws, player.uid);
           activeEncounterByUid.delete(player.uid);
 
+          if (store.players[player.uid]) {
+            store.players[player.uid].characterId = player.characterId;
+            store.players[player.uid].username = player.username;
+            store.players[player.uid].usernameLower = player.username.toLowerCase();
+            scheduleFlushStore();
+          }
           if (!store.players[player.uid]) {
             store.players[player.uid] = {
               uid: player.uid,
               username: player.username,
               usernameLower: player.username.toLowerCase(),
               characterId: player.characterId,
+              ownedCharacterIds: ['dan_kuso'],
+              ownedBakuganIds: ['dragonoid'],
+              activeBakuganId: 'dragonoid',
+              usernameChangeUsed: false,
               isGuest: player.isGuest,
               level: player.level,
               xp: 0,
