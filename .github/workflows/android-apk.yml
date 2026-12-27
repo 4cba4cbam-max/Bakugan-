@@ -21,69 +21,10 @@ jobs:
         uses: actions/checkout@v4
         with:
           lfs: true
-      - name: Inspect Toronto GLB object names
+      - name: Verify forest world asset
         run: |
-          python3 - <<'PY'
-          import json, struct, collections
-          from pathlib import Path
-          p = Path("public/models/world/downtown_toronto_yonge_and_dundas.glb")
-          with p.open("rb") as f:
-              magic, version, size = struct.unpack("<4sII", f.read(12))
-              if magic != b"glTF" or version != 2:
-                  raise SystemExit("Not a GLB 2 file")
-              length, kind = struct.unpack("<II", f.read(8))
-              if kind != 0x4E4F534A:
-                  raise SystemExit("Missing JSON chunk")
-              data = json.loads(f.read(length))
-          nodes = data.get("nodes", [])
-          meshes = data.get("meshes", [])
-          print("GLB bytes:", size, "nodes:", len(nodes), "meshes:", len(meshes))
-          terms = ("car", "vehicle", "truck", "bus", "taxi", "van", "auto", "sedan", "suv", "jeep", "motor", "parking")
-          for i, node in enumerate(nodes):
-              name = node.get("name", "")
-              mi = node.get("mesh")
-              mesh = meshes[mi] if mi is not None else {}
-              mname = mesh.get("name", "")
-              if any(t in (name + " " + mname).lower() for t in terms):
-                  print("CANDIDATE", i, repr(name), "mesh", mi, repr(mname), "children", node.get("children", []))
-          print("=== Mesh names (first 250) ===")
-          for i, mesh in enumerate(meshes[:250]):
-              print(i, repr(mesh.get("name", "")), "primitives", len(mesh.get("primitives", [])))
-          PY
-      - name: Remove parked cars from Toronto for Android
-        run: |
-          python3 - <<'PY'
-          import json, struct, re
-          from pathlib import Path
-          p = Path("public/models/world/downtown_toronto_yonge_and_dundas.glb")
-          raw = p.read_bytes()
-          magic, version, size = struct.unpack_from("<4sII", raw, 0)
-          assert magic == b"glTF" and version == 2 and size == len(raw)
-          n, kind = struct.unpack_from("<II", raw, 12)
-          assert kind == 0x4E4F534A
-          data = json.loads(raw[20:20+n])
-          nodes = data.get("nodes", [])
-          meshes = data.get("meshes", [])
-          def car_node(node):
-              name = node.get("name", "")
-              mi = node.get("mesh")
-              if mi is not None:
-                  name += " " + meshes[mi].get("name", "")
-              return bool(re.search(r"(?:^|[ _.-])car_(?:car|f)(?:[_. -]|$)", name, re.I))
-          removed = {i for i, node in enumerate(nodes) if car_node(node)}
-          assert removed, "No named car groups found; refusing to alter city"
-          for node in nodes:
-              if "children" in node:
-                  node["children"] = [i for i in node["children"] if i not in removed]
-          for scene in data.get("scenes", []):
-              scene["nodes"] = [i for i in scene.get("nodes", []) if i not in removed]
-          encoded = json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-          encoded += b" " * ((-len(encoded)) % 4)
-          tail = raw[20+n:]
-          out = struct.pack("<4sIIII", b"glTF", 2, 20+len(encoded)+len(tail), len(encoded), 0x4E4F534A) + encoded + tail
-          p.write_bytes(out)
-          print("Detached car groups:", len(removed), "GLB bytes:", len(out))
-          PY
+          test -s public/models/world/pine_forest_at_sunset.glb
+          head -n 3 public/models/world/pine_forest_at_sunset.glb
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
