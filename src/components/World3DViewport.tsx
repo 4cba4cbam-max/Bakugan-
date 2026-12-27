@@ -986,7 +986,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           moveRaycaster.near = 0.3;
           moveRaycaster.far = fullCamDist;
           moveRaycaster.set(camRayOrigin, camRayDir);
-          const camHits = moveRaycaster.intersectObjects(localColliders, false);
+          const camHits = moveRaycaster.intersectObjects(ctx.worldColliderMeshes, false);
           if (camHits.length > 0 && camHits[0].distance > 0.35) {
             const safeDist = Math.max(0.25, camHits[0].distance - 0.2);
             camDesiredPos.copy(camRayOrigin).addScaledVector(camRayDir, safeDist);
