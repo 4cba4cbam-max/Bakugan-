@@ -2027,7 +2027,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
               if (loadEpoch !== worldLoadEpochRef.current || !threeCtxRef.current) return;
               const birdBounds = new THREE.Box3().setFromObject(birdGltf.scene);
               const birdHeight = Math.max(0.01, birdBounds.max.y - birdBounds.min.y);
-              const birdScale = 0.32 / birdHeight;
+              const birdScale = 0.10 / birdHeight; // Keep the flying birds small and distant, about 10 cm tall.
               // Scatter 36 birds irregularly across the full forest area.
               for (let index = 0; index < 36; index++) {
                 const bird = birdGltf.scene.clone(true);
