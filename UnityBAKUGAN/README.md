@@ -8,20 +8,17 @@ This is a separate Unity project scaffold. It does not replace or delete the exi
 - The city and forest remain separate source assets so they can be positioned and optimized independently.
 
 ## Required source assets
-Copy the original files into `Assets/StreamingAssets/World/`:
-- `downtown_toronto_yonge_and_dundas.glb` — Toronto city (currently missing from the GitHub repository; recover the original before building).
-- `pine_forest_at_sunset.glb` — surrounding forest (the existing repository copy is Git LFS tracked).
+Both original GLB files have now been restored to `Assets/StreamingAssets/World/` and are tracked through Git LFS:
+- `downtown_toronto_yonge_and_dundas.glb` — original Toronto city (about 212.3 MB).
+- `pine_forest_at_sunset.glb` — surrounding forest (about 148.5 MB).
 
-Do not replace the missing Toronto asset with a different city or a placeholder.
+Keep both real assets. Do not replace Toronto with a different city or a placeholder. Make sure Git LFS is installed and downloads both LFS objects when cloning.
 
 ## Open in Unity
 1. Install Unity 6 with Android Build Support (Android SDK & NDK and OpenJDK).
 2. In Unity Hub choose **Add project from disk** and select this `UnityBAKUGAN` folder.
 3. Allow Package Manager to resolve URP and glTFast.
-4. Create a scene named `TorontoForest` under `Assets/Scenes`.
-5. Add an empty GameObject named `WorldBootstrap` and attach `Assets/Scripts/TorontoForestWorld.cs`.
-6. Assign the Toronto and forest GLB filenames in the Inspector if they differ from the defaults.
-7. Tune city scale, forest scale, and forest ring radius after checking the actual imported model dimensions.
+4. Use the automatic scene setup below to create the scene and bootstrap object.
 
 
 ## Automatic scene setup
@@ -31,14 +28,10 @@ After Unity finishes importing packages:
 3. The editor tool creates `Assets/Scenes/TorontoForest.unity`, adds the world loader, a camera and a directional sun, sets landscape orientation, and adds the scene to Build Settings.
 4. Use **BAKUGAN → World → Check Required GLB Assets** to check the two source files.
 
-Place the original files here (the folder may need to be created):
-- `Assets/StreamingAssets/World/downtown_toronto_yonge_and_dundas.glb`
-- `Assets/StreamingAssets/World/pine_forest_at_sunset.glb`
-
-The repository also contains `city_light_baked_8k.glb`, but it is a separate 16.85 MB LFS asset and is **not confirmed to be the Toronto Yonge & Dundas model**. It is intentionally not substituted for Toronto.
+The two source files are already committed in that folder. The repository also contains `city_light_baked_8k.glb`, a separate asset that is **not used as a substitute for Toronto**.
 
 ## Android target
-Use URP (not HDRP), landscape orientation, and Android ARM64. The project is a starting Unity project; it is not yet a tested APK. The original city GLB must be restored and the scene tested on the target phone before an APK can be called complete.
+Use URP (not HDRP), landscape orientation, and Android ARM64. The project is still a starting Unity project, not a tested APK. Unity Editor import, scene playback, Android build and device testing remain to be performed.
 
 ## Multiplayer
 The existing Railway WebSocket server and Firebase authentication are not migrated by this scaffold. They can be integrated after the Unity world loads reliably.
