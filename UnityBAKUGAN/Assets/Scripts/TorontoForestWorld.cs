@@ -49,12 +49,6 @@ namespace Bakugan.UnityWorld
         private async Task LoadCityAsync()
         {
             string path = Path.Combine(Application.streamingAssetsPath, "World", cityFile);
-            if (!File.Exists(path))
-            {
-                Debug.LogError($"[BAKUGAN Unity] Toronto asset not found: {path}. Restore the original Toronto GLB before testing.");
-                return;
-            }
-
             var importer = new GltfImport();
             bool loaded = await importer.Load(ToLoadUri(path));
             if (!loaded)
@@ -70,12 +64,6 @@ namespace Bakugan.UnityWorld
         private async Task LoadForestRingAsync()
         {
             string path = Path.Combine(Application.streamingAssetsPath, "World", forestFile);
-            if (!File.Exists(path))
-            {
-                Debug.LogError($"[BAKUGAN Unity] Forest asset not found: {path}");
-                return;
-            }
-
             var importer = new GltfImport();
             bool loaded = await importer.Load(ToLoadUri(path));
             if (!loaded)
