@@ -412,6 +412,9 @@ export default function App() {
     let joinRetryTimer: ReturnType<typeof setInterval> | null = null;
     let stableConnectionTimer: ReturnType<typeof setTimeout> | null = null;
     let activeWs: WebSocket | null = null;
+    // Never trap the player on the connection screen: open the world after a short
+    // grace period while the socket keeps retrying in the background.
+    let firstWorldStateTimer: ReturnType<typeof setTimeout> | null = null;
 
     const connectWs = () => {
       if (disposed || replacedByOtherDevice) return;
@@ -549,6 +552,7 @@ export default function App() {
           }
           setWorldServerReady(true);
           setHasOpenedWorld(true);
+          if (firstWorldStateTimer) { clearTimeout(firstWorldStateTimer); firstWorldStateTimer = null; }
           setRemotePlayers(
             (msg.players as RemotePlayer[]).map((p) => ({
               ...p,
@@ -798,9 +802,13 @@ export default function App() {
     };
 
     connectWs();
+    firstWorldStateTimer = setTimeout(() => {
+      if (!disposed) setHasOpenedWorld(true);
+    }, 8000);
 
     return () => {
       disposed = true;
+      if (firstWorldStateTimer) { clearTimeout(firstWorldStateTimer); firstWorldStateTimer = null; }
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
