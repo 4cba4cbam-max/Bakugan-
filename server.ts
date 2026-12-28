@@ -1011,21 +1011,35 @@ async function startServer() {
     ws.on('close', () => arenaEngine.detachSocket(verified.roomId, seat, ws));
   });
 
-  const aliveSockets = new WeakMap<WebSocket, boolean>();
+  // Mobile WebViews and cellular networks can delay a pong briefly.
+  // Allow multiple missed heartbeat windows before terminating a lobby socket.
+  const missedHeartbeats = new WeakMap<WebSocket, number>();
   const wsHeartbeatTimer = setInterval(() => {
     for (const client of wss.clients) {
-      if (aliveSockets.get(client) === false) {
+      if (client.readyState !== WebSocket.OPEN) continue;
+      const missed = missedHeartbeats.get(client) || 0;
+      if (missed >= 3) {
+        console.warn('[LOBBY_WS] terminating stale socket after missed heartbeats');
         client.terminate();
+        missedHeartbeats.delete(client);
         continue;
       }
-      aliveSockets.set(client, false);
-      if (client.readyState === WebSocket.OPEN) {
+      missedHeartbeats.set(client, missed + 1);
+      try {
         client.ping();
+      } catch (error) {
+        console.warn('[LOBBY_WS] heartbeat ping failed', error);
       }
     }
   }, 25000);
 
-  wss.on('close', () => {
+  wss.on('connection', (client) => {
+    missedHeartbeats.set(client, 0);
+    client.on('pong', () => missedHeartbeats.set(client, 0));
+    client.on('close', () => missedHeartbeats.delete(client));
+  });
+
+  server.on('close', () => {
     clearInterval(wsHeartbeatTimer);
   });
 
