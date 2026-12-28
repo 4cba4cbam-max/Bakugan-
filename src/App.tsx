@@ -410,6 +410,7 @@ export default function App() {
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let pingTimer: ReturnType<typeof setInterval> | null = null;
     let joinRetryTimer: ReturnType<typeof setInterval> | null = null;
+    let stableConnectionTimer: ReturnType<typeof setTimeout> | null = null;
     let activeWs: WebSocket | null = null;
 
     const connectWs = () => {
@@ -433,7 +434,8 @@ export default function App() {
 
       ws.onopen = () => {
         setWorldServerReady(false);
-        reconnectAttempt = 0;
+        if (stableConnectionTimer) clearTimeout(stableConnectionTimer);
+        stableConnectionTimer = setTimeout(() => { reconnectAttempt = 0; }, 30000);
         const current = profileRef.current;
         if (!current) return;
         const joinPacket = JSON.stringify({
@@ -453,20 +455,7 @@ export default function App() {
           if (ws.readyState === WebSocket.OPEN) ws.send(joinPacket);
         };
         sendJoinPacket();
-        // Some Android WebViews complete the upgrade but the first data frame
-        // can be lost while the radio/network is waking up. Retry quickly while
-        // the socket is open; the server treats player:join as idempotent.
-        if (joinRetryTimer) clearInterval(joinRetryTimer);
-        let joinRetries = 0;
-        joinRetryTimer = setInterval(() => {
-          if (ws.readyState !== WebSocket.OPEN || joinRetries >= 12) {
-            if (joinRetryTimer) clearInterval(joinRetryTimer);
-            joinRetryTimer = null;
-            return;
-          }
-          joinRetries += 1;
-          sendJoinPacket();
-        }, 400);
+        // Send one join per socket; retrying join frames caused duplicate registration churn.
 
         if (pingTimer) clearInterval(pingTimer);
         pingTimer = setInterval(() => {
@@ -784,6 +773,7 @@ export default function App() {
           clearInterval(joinRetryTimer);
           joinRetryTimer = null;
         }
+        if (stableConnectionTimer) { clearTimeout(stableConnectionTimer); stableConnectionTimer = null; }
         if (fightTimeoutRef.current) {
           clearTimeout(fightTimeoutRef.current);
           fightTimeoutRef.current = null;
@@ -797,7 +787,7 @@ export default function App() {
           replacedByOtherDevice = true;
         }
         if (!disposed && !replacedByOtherDevice && wsRef.current === ws) {
-          const delay = Math.min(6000, Math.round(1200 * Math.pow(1.5, reconnectAttempt)));
+          const delay = Math.min(20000, Math.round(2000 * Math.pow(1.7, reconnectAttempt)));
           reconnectAttempt += 1;
           reconnectTimer = setTimeout(() => {
             reconnectTimer = null;
@@ -823,6 +813,7 @@ export default function App() {
         clearInterval(joinRetryTimer);
         joinRetryTimer = null;
       }
+      if (stableConnectionTimer) { clearTimeout(stableConnectionTimer); stableConnectionTimer = null; }
       if (fightTimeoutRef.current) {
         clearTimeout(fightTimeoutRef.current);
         fightTimeoutRef.current = null;
