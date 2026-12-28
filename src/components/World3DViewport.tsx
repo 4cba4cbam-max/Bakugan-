@@ -347,6 +347,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     keyLight: THREE.DirectionalLight;
     hemiLight: THREE.HemisphereLight;
     sunMesh: THREE.Mesh;
+    sunGlow: THREE.Sprite;
+    sunHalo: THREE.Sprite;
     cameraYaw: number;
     cameraPitch: number;
     lastManualOrbitAt: number;
@@ -420,13 +422,32 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     scene.add(keyLight);
     scene.add(keyLight.target);
 
-    // Visible sun that follows the player across the sky.
+    // Warm sunrise sun with layered atmospheric glow.
     const sunMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(3.2, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xffe9a3, fog: false })
+      new THREE.SphereGeometry(4.1, 24, 18),
+      new THREE.MeshBasicMaterial({ color: 0xffd08a, fog: false })
     );
-    sunMesh.position.set(0, 42, -75);
+    sunMesh.position.set(0, 30, -75);
     scene.add(sunMesh);
+    const glowCanvas = document.createElement('canvas');
+    glowCanvas.width = glowCanvas.height = 128;
+    const glowCtx = glowCanvas.getContext('2d');
+    if (glowCtx) {
+      const gradient = glowCtx.createRadialGradient(64, 64, 5, 64, 64, 64);
+      gradient.addColorStop(0, 'rgba(255,235,190,0.92)');
+      gradient.addColorStop(0.18, 'rgba(255,190,112,0.48)');
+      gradient.addColorStop(0.48, 'rgba(255,151,82,0.16)');
+      gradient.addColorStop(1, 'rgba(255,130,70,0)');
+      glowCtx.fillStyle = gradient;
+      glowCtx.fillRect(0, 0, 128, 128);
+    }
+    const glowTexture = new THREE.CanvasTexture(glowCanvas);
+    const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: 0xffc078, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    sunGlow.scale.set(34, 34, 1);
+    scene.add(sunGlow);
+    const sunHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: 0xffa45f, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    sunHalo.scale.set(62, 62, 1);
+    scene.add(sunHalo);
 
     const realmGroup = new THREE.Group();
     scene.add(realmGroup);
@@ -482,6 +503,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       keyLight,
       hemiLight,
       sunMesh,
+      sunGlow,
+      sunHalo,
       cameraYaw: 0,
       cameraPitch: 0,
       lastManualOrbitAt: 0,
@@ -742,13 +765,18 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       if (ctx.scene.fog instanceof THREE.FogExp2) {
         ctx.scene.fog.color.set(night ? 0x101b31 : realm.fogColor);
       }
-      ctx.keyLight.color.setHex(night ? 0x8ba8e8 : realm.keyLightColor);
-      ctx.keyLight.intensity = night ? 0.28 : realm.keyLightIntensity;
-      ctx.hemiLight.color.setHex(night ? 0x263b70 : realm.hemiSkyColor);
-      ctx.hemiLight.groundColor.setHex(night ? 0x101525 : realm.hemiGroundColor);
-      ctx.hemiLight.intensity = night ? 0.42 : realm.hemiIntensity;
+      ctx.keyLight.color.setHex(night ? 0x8ba8e8 : 0xffbd82);
+      ctx.keyLight.intensity = night ? 0.28 : Math.max(1.9, realm.keyLightIntensity * 1.18);
+      ctx.hemiLight.color.setHex(night ? 0x263b70 : 0xffd2a1);
+      ctx.hemiLight.groundColor.setHex(night ? 0x101525 : 0x76513e);
+      ctx.hemiLight.intensity = night ? 0.42 : Math.max(0.95, realm.hemiIntensity);
       ctx.sunMesh.visible = !night;
-      ctx.sunMesh.position.set(ps.x - 34, 43, ps.z - 66);
+      ctx.sunGlow.visible = !night;
+      ctx.sunHalo.visible = !night;
+      const sunPosition = new THREE.Vector3(ps.x - 34, ps.y + 30, ps.z - 66);
+      ctx.sunMesh.position.copy(sunPosition);
+      ctx.sunGlow.position.copy(sunPosition);
+      ctx.sunHalo.position.copy(sunPosition);
 
       // Standard browser Gamepad API: left stick moves, right stick orbits.
       const pad = Array.from(navigator.getGamepads?.() ?? []).find(p => p && p.connected);
@@ -1017,7 +1045,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       ctx.camera.lookAt(camLookAt);
 
       // Keep keyLight shadow frustum centered near hero across large worlds
-      ctx.keyLight.position.set(ps.x + 26, ps.y + 42, ps.z + 20);
+      // Keep the directional light aligned with the low sunrise sun so shadows fall away from it.
+      ctx.keyLight.position.set(ps.x - 34, ps.y + 30, ps.z - 66);
       ctx.keyLight.target.position.set(ps.x, ps.y, ps.z);
 
       for (const mixer of ctx.worldMixers) {
@@ -1491,11 +1520,11 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     // Atmosphere & lights
     ctx.scene.background = new THREE.Color(realm.skyColor);
     ctx.scene.fog = new THREE.FogExp2(realm.fogColor, realm.fogDensity);
-    ctx.keyLight.color.setHex(realm.keyLightColor);
-    ctx.keyLight.intensity = realm.keyLightIntensity;
-    ctx.hemiLight.color.setHex(realm.hemiSkyColor);
-    ctx.hemiLight.groundColor.setHex(realm.hemiGroundColor);
-    ctx.hemiLight.intensity = realm.hemiIntensity;
+    ctx.keyLight.color.setHex(0xffbd82);
+    ctx.keyLight.intensity = Math.max(1.9, realm.keyLightIntensity * 1.18);
+    ctx.hemiLight.color.setHex(0xffd2a1);
+    ctx.hemiLight.groundColor.setHex(0x76513e);
+    ctx.hemiLight.intensity = Math.max(0.95, realm.hemiIntensity);
 
     // Ground circular arena ONLY for procedural worlds (never shown for dedicated 3D city/palace models)
     let fallbackGround: THREE.Mesh | null = null;
