@@ -21,7 +21,7 @@ The original Toronto GLB and surrounding forest GLB have been located in the rep
 
 ## World asset import
 - The UE5 Android packaging workflow checks out the original `unity6-world-prototype` branch with Git LFS and stages both GLBs into `SourceAssets/World/`.
-- After opening the project in the Unreal Editor, run `ImportWorldAssets.py` using the editor Python environment. It imports the source GLBs into `/Game/World/Source/Toronto` and `/Game/World/Source/Forest` for inspection.
+- The workflow then invokes `UnrealEditor-Cmd` and `ImportWorldAssets.py` to import the source GLBs into `/Game/World/Source/Toronto` and `/Game/World/Source/Forest` for inspection.
 - The script deliberately does not guess scale, pivots, collision, or forest placement. Inspect imported bounds first, then assemble the continuous World Partition level with Toronto at the center and forest around the outskirts.
 
 ## Next implementation stages
@@ -31,4 +31,4 @@ The original Toronto GLB and surrounding forest GLB have been located in the rep
 4. Optimize meshes, materials, lighting, LODs, foliage, and streaming for Android; then package and test on a real device.
 
 ## Build status and limitations
-This repository currently contains source scaffolding, not a completed playable game or APK. The GLB archive is verified, but the assets are not yet imported as Unreal `.uasset` content. Building requires a compatible Unreal Engine 5 installation and its configured Android SDK/NDK/JDK toolchain. `.github/workflows/ue5-android-package.yml` is prepared for a self-hosted Windows runner labelled `unreal-engine` and `android`, with `UE_ROOT` configured. Ordinary GitHub-hosted runners do not include Unreal Engine. A successful APK must be produced and tested before it can be called complete.
+This repository currently contains source scaffolding, not a completed playable game or APK. The original GLB archive is verified. The automated import/package steps have been added but have not yet been run on a machine with Unreal Engine installed; no imported `.uasset` content or APK is verified yet. The current import script imports assets for inspection and does not yet assemble them into a playable city-and-forest level. Building requires a compatible Unreal Engine 5 installation and its configured Android SDK/NDK/JDK toolchain. `.github/workflows/ue5-android-package.yml` is prepared for a self-hosted Windows runner labelled `unreal-engine` and `android`, with `UE_ROOT` configured. Ordinary GitHub-hosted runners do not include Unreal Engine. A successful APK must be produced and tested before it can be called complete.
