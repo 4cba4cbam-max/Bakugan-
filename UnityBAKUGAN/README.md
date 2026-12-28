@@ -8,30 +8,29 @@ This is a separate Unity project scaffold. It does not replace or delete the exi
 - The city and forest remain separate source assets so they can be positioned and optimized independently.
 
 ## Required source assets
-Both original GLB files have now been restored to `Assets/StreamingAssets/World/` and are tracked through Git LFS:
-- `downtown_toronto_yonge_and_dundas.glb` — original Toronto city (about 212.3 MB).
-- `pine_forest_at_sunset.glb` — surrounding forest (about 148.5 MB).
+The Git LFS pointer files are present in `Assets/StreamingAssets/World/`:
+- `downtown_toronto_yonge_and_dundas.glb` — original Toronto city (expected payload about 212.3 MB).
+- `pine_forest_at_sunset.glb` — surrounding forest (expected payload about 148.5 MB).
 
-Keep both real assets. Do not replace Toronto with a different city or a placeholder. Make sure Git LFS is installed and downloads both LFS objects when cloning.
+Important: a Git LFS pointer is not the model itself. The Android workflow downloads LFS objects and checks that both full binary files are present before starting Unity. If either object is unavailable from LFS storage, the workflow stops instead of packaging a broken world.
 
-## Open in Unity
-1. Install Unity 6 with Android Build Support (Android SDK & NDK and OpenJDK).
-2. In Unity Hub choose **Add project from disk** and select this `UnityBAKUGAN` folder.
-3. Allow Package Manager to resolve URP and glTFast.
-4. Use the automatic scene setup below to create the scene and bootstrap object.
+## Unity project
+- Editor: Unity 6.0 LTS `6000.0.87f1`.
+- Render pipeline: URP, not HDRP.
+- glTF importer: glTFast.
+- Android target: landscape, ARM64-ready settings to be completed during device optimization.
 
+The Editor setup creates `Assets/Scenes/TorontoForest.unity` automatically when the project opens. It adds a camera, directional sun and the Toronto/forest world loader. You can also use **BAKUGAN → World → Create Toronto + Forest Scene** and **BAKUGAN → World → Check Required GLB Assets** from the Unity menu.
 
-## Automatic scene setup
-After Unity finishes importing packages:
-1. Open the project and wait for Package Manager to finish.
-2. Select **BAKUGAN → World → Create Toronto + Forest Scene**.
-3. The editor tool creates `Assets/Scenes/TorontoForest.unity`, adds the world loader, a camera and a directional sun, sets landscape orientation, and adds the scene to Build Settings.
-4. Use **BAKUGAN → World → Check Required GLB Assets** to check the two source files.
+## Cloud Android build
+The workflow is `.github/workflows/unity-android.yml`. It runs on pushes to `unity6-world-prototype` that change `UnityBAKUGAN/**`, or manually from the GitHub Actions tab. The output is uploaded as the `BAKUGAN-Unity-Android-APK` artifact.
 
-The two source files are already committed in that folder. The repository also contains `city_light_baked_8k.glb`, a separate asset that is **not used as a substitute for Toronto**.
+A Unity Personal license is required for the cloud build. Add these GitHub Actions repository secrets:
+- `UNITY_LICENSE` — contents of the activated Unity Personal `.ulf` license file.
+- `UNITY_EMAIL` — Unity account email.
+- `UNITY_PASSWORD` — Unity account password.
 
-## Android target
-Use URP (not HDRP), landscape orientation, and Android ARM64. The project is still a starting Unity project, not a tested APK. Unity Editor import, scene playback, Android build and device testing remain to be performed.
+Never put these values in source code, issues, or chat. GameCI's activation instructions: https://game.ci/docs/github/activation/
 
-## Multiplayer
-The existing Railway WebSocket server and Firebase authentication are not migrated by this scaffold. They can be integrated after the Unity world loads reliably.
+## Current scope and limitations
+This is a world-loading prototype, not a finished playable game. It still needs successful Unity import/compile, GLB validation, scene playback, Android build and phone testing. Player controls, character, Bakugan behavior, Firebase login and multiplayer are not yet integrated. The existing Railway server has not been migrated.
