@@ -39,11 +39,23 @@ jobs:
           & $uat -List
           if ($LASTEXITCODE -ne 0) { throw "Unreal AutomationTool validation failed." }
 
-      - name: Restore original world source assets
+      - name: Checkout original Toronto and forest GLB assets
+        uses: actions/checkout@v4
+        with:
+          ref: unity6-world-prototype
+          lfs: true
+          path: world-source
+
+      - name: Stage original world source assets
         shell: powershell
         run: |
-          git lfs pull
-          Get-ChildItem -Path "Unreal\BAKUGAN_UE5\SourceAssets" -Recurse -File | Select-Object FullName,Length
+          $destination = "Unreal\BAKUGAN_UE5\SourceAssets\World"
+          New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          Copy-Item "world-source\UnityBAKUGAN\Assets\StreamingAssets\World\downtown_toronto_yonge_and_dundas.glb" $destination
+          Copy-Item "world-source\UnityBAKUGAN\Assets\StreamingAssets\World\pine_forest_at_sunset.glb" $destination
+          Get-ChildItem -Path $destination -File | Select-Object Name,Length
+          if ((Get-Item "$destination\downtown_toronto_yonge_and_dundas.glb").Length -lt 200000000) { throw "Toronto GLB is not the expected LFS object." }
+          if ((Get-Item "$destination\pine_forest_at_sunset.glb").Length -lt 140000000) { throw "Forest GLB is not the expected LFS object." }
 
       - name: Package Android ASTC
         shell: powershell
