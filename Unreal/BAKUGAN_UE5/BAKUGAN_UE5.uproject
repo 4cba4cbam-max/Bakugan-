@@ -1,0 +1,9 @@
+{
+  "FileVersion": 3,
+  "Category": "Games",
+  "Description": "BAKUGAN open-world multiplayer game",
+  "Modules": [
+    { "Name": "BAKUGAN_UE5", "Type": "Runtime", "LoadingPhase": "Default" }
+  ],
+  "TargetPlatforms": [ "Android", "Windows" ]
+}
