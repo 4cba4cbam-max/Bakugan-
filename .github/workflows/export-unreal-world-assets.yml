@@ -1,6 +1,12 @@
 name: Export BAKUGAN UE5 world assets
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - unreal-engine-5
+    paths:
+      - 'Unreal/BAKUGAN_UE5/SourceAssets/World/**'
+      - '.github/workflows/export-unreal-world-assets.yml'
 jobs:
   export-world-assets:
     runs-on: ubuntu-latest
@@ -19,7 +25,10 @@ jobs:
           git lfs pull
           test "$(stat -c%s "$CITY")" -eq 212323396
           test "$(stat -c%s "$FOREST")" -eq 148503796
-          sha256sum "$CITY" "$FOREST"
+          echo "Toronto SHA-256:"
+          sha256sum "$CITY"
+          echo "Forest SHA-256:"
+          sha256sum "$FOREST"
       - name: Package original GLB assets
         run: |
           cd Unreal/BAKUGAN_UE5/SourceAssets
