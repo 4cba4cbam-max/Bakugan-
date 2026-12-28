@@ -3,7 +3,20 @@
   "Category": "Games",
   "Description": "BAKUGAN open-world multiplayer game",
   "Modules": [
-    { "Name": "BAKUGAN_UE5", "Type": "Runtime", "LoadingPhase": "Default" }
+    {
+      "Name": "BAKUGAN_UE5",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
   ],
-  "TargetPlatforms": [ "Android", "Windows" ]
+  "Plugins": [
+    {
+      "Name": "GLTFImporter",
+      "Enabled": true
+    }
+  ],
+  "TargetPlatforms": [
+    "Android",
+    "Windows"
+  ]
 }
