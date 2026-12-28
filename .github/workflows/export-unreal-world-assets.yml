@@ -1,0 +1,33 @@
+name: Export BAKUGAN UE5 world assets
+on:
+  workflow_dispatch:
+jobs:
+  export-world-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Unreal branch with Git LFS
+        uses: actions/checkout@v4
+        with:
+          ref: unreal-engine-5
+          lfs: true
+      - name: Verify recovered world assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          CITY="Unreal/BAKUGAN_UE5/SourceAssets/World/downtown_toronto_yonge_and_dundas.glb"
+          FOREST="Unreal/BAKUGAN_UE5/SourceAssets/World/pine_forest_at_sunset.glb"
+          git lfs pull
+          test "$(stat -c%s "$CITY")" -eq 212323396
+          test "$(stat -c%s "$FOREST")" -eq 148503796
+          sha256sum "$CITY" "$FOREST"
+      - name: Package original GLB assets
+        run: |
+          cd Unreal/BAKUGAN_UE5/SourceAssets
+          zip -9 -r "$GITHUB_WORKSPACE/BAKUGAN_UE5_World_Assets.zip" World
+      - name: Upload world assets archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: BAKUGAN-UE5-World-Assets
+          path: BAKUGAN_UE5_World_Assets.zip
+          if-no-files-found: error
+          retention-days: 14
