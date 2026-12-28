@@ -1060,13 +1060,9 @@ async function startServer() {
       facing: Number(handshakeUrl.searchParams.get('facing') || 0),
       level: Number(handshakeUrl.searchParams.get('level') || 1),
     } : null;
-    aliveSockets.set(ws, true);
-    ws.on('pong', () => {
-      aliveSockets.set(ws, true);
-    });
-
+    // Heartbeat state is managed by missedHeartbeats above.
+    // Do not reference the removed aliveSockets map here.
     const handleLobbyMessage = (raw: any) => {
-      aliveSockets.set(ws, true);
       try {
         const data = JSON.parse(raw.toString()) as {
           type: string;
