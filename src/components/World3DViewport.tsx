@@ -806,7 +806,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       const moveLen = Math.hypot(moveX, moveZ);
       const isMoving = moveLen > 0.01;
       const running = isMoving && (keysPressed.has('shift') || Math.hypot(stickInput.x, stickInput.y) > 0.88 || Math.hypot(padX, padY) > 0.88);
-      const baseSpeed = 15 * charDef.speedBonus * Math.min(1, moveLen) * (running ? 1.35 : 1);
+      const baseSpeed = (running ? 5.8 : 3.9) * charDef.speedBonus * Math.min(1, moveLen);
 
       if (isMoving) {
         const nx = moveX / moveLen;
@@ -911,7 +911,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         ps.facing += diff * Math.min(1, dt * 12);
-        ps.walkCycle += dt * (running ? 16 : 10);
+        ps.walkCycle += dt * (running ? 10.5 : 7.2);
       } else if (ps.y > 0.01 && ctx.worldColliderMeshes.length === 0) {
         ps.y += (0 - ps.y) * Math.min(1, dt * 10);
       }
@@ -954,22 +954,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       }
 
       ctx.localRig.group.visible = true;
-      // Smoothly swing camera behind hero's movement direction (unless user just manually orbited)
-      if (isMoving && now - ctx.lastManualOrbitAt > 1800) {
-        const desiredYaw = ps.facing + Math.PI;
-        let yawDiff = desiredYaw - ctx.cameraYaw;
-        while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-        while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-        const isTapWalk = Boolean(ps.tapTarget);
-        const followRate = isTapWalk
-          ? 2.8
-          : Math.abs(yawDiff) > 2.55
-            ? 0.55
-            : 2.1;
-        ctx.cameraYaw += yawDiff * (1 - Math.exp(-followRate * dt));
-      }
-
-      // Smooth 3rd-person camera follow + wall occlusion prevention
+      // Camera yaw stays fixed while walking; only camera position follows the player.\n      // Smooth 3rd-person camera follow + wall occlusion prevention
       const isIndoorObj = Boolean(realm.worldModelUrl?.toLowerCase().endsWith('.obj'));
       const camDist = (realm.indoorCamera?.dist ?? 1.35) + (running ? 0.65 : 0);
       const camHeight = ps.y + (realm.indoorCamera?.height ?? 1.85) + (running ? 0.15 : 0) + Math.sin(ctx.cameraPitch) * camDist;
