@@ -1925,8 +1925,106 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
             }
           }
         }
+        // Expand the forest into a 4x4 shared-geometry tile field.
+        // Geometry/materials are shared by Object3D clones to limit mobile memory use.
+        const forestTiles: THREE.Object3D[] = [];
+        const isForestRealm = baseModelUrl.includes('pine_forest_at_sunset');
+        if (isForestRealm) {
+          const forestBounds = new THREE.Box3();
+          for (const collider of colliders) forestBounds.expandByObject(collider);
+          const tileWidth = Math.max(40, forestBounds.max.x - forestBounds.min.x);
+          const tileDepth = Math.max(40, forestBounds.max.z - forestBounds.min.z);
+          const basePosition = model.position.clone();
+          const tileOffsets = [-1.5, -0.5, 0.5, 1.5];
+          let firstTile = true;
+          for (const gx of tileOffsets) {
+            for (const gz of tileOffsets) {
+              const targetX = basePosition.x + gx * tileWidth;
+              const targetZ = basePosition.z + gz * tileDepth;
+              let tile: THREE.Object3D;
+              if (firstTile) {
+                tile = model;
+                firstTile = false;
+              } else {
+                tile = model.clone(true);
+              }
+              tile.position.set(targetX, basePosition.y, targetZ);
+              tile.updateMatrixWorld(true);
+              if (tile !== model) {
+                tile.traverse((obj) => {
+                  const mesh = obj as THREE.Mesh;
+                  if (mesh.isMesh && !mesh.name.toLowerCase().includes('sky') &&
+                      !mesh.name.toLowerCase().includes('sea') &&
+                      !mesh.name.toLowerCase().includes('sand')) {
+                    colliders.push(mesh);
+                  }
+                });
+                forestTiles.push(tile);
+              }
+            }
+          }
+
+          // The playable forest ends at a broad ocean perimeter.
+          realm.radius = Math.max(30, Math.min(tileWidth, tileDepth) * 1.92);
+          const ocean = new THREE.Mesh(
+            new THREE.PlaneGeometry(tileWidth * 6.2, tileDepth * 6.2, 1, 1),
+            new THREE.MeshStandardMaterial({
+              color: 0x167da5,
+              roughness: 0.32,
+              metalness: 0.12,
+              transparent: false,
+            })
+          );
+          ocean.rotation.x = -Math.PI / 2;
+          ocean.position.set(basePosition.x, forestBounds.min.y - 0.35, basePosition.z);
+          ocean.receiveShadow = !ctx.isSoftwareGl;
+          ctx.realmGroup.add(ocean);
+
+          // Populate all four-by-four forest sectors with the previously uploaded orange bird.
+          new GLTFLoader().load(
+            '/models/birds/bird_orange.glb',
+            (birdGltf) => {
+              if (loadEpoch !== worldLoadEpochRef.current || !threeCtxRef.current) return;
+              const birdBounds = new THREE.Box3().setFromObject(birdGltf.scene);
+              const birdHeight = Math.max(0.01, birdBounds.max.y - birdBounds.min.y);
+              const birdScale = 1.35 / birdHeight;
+              const columns = 4;
+              for (let index = 0; index < 16; index++) {
+                const bird = birdGltf.scene.clone(true);
+                bird.scale.setScalar(birdScale);
+                const gx = index % columns;
+                const gz = Math.floor(index / columns);
+                const jitterX = Math.sin(index * 17.3) * tileWidth * 0.22;
+                const jitterZ = Math.cos(index * 11.7) * tileDepth * 0.22;
+                bird.position.set(
+                  basePosition.x + (gx - 1.5) * tileWidth + jitterX,
+                  5.2 + (index % 3) * 1.15,
+                  basePosition.z + (gz - 1.5) * tileDepth + jitterZ
+                );
+                bird.rotation.y = (index * 2.399) % (Math.PI * 2);
+                bird.traverse((obj) => {
+                  const mesh = obj as THREE.Mesh;
+                  if (mesh.isMesh) {
+                    mesh.castShadow = !ctx.isSoftwareGl;
+                    mesh.frustumCulled = true;
+                  }
+                });
+                ctx.realmGroup.add(bird);
+                if (birdGltf.animations.length) {
+                  const birdMixer = new THREE.AnimationMixer(bird);
+                  birdGltf.animations.forEach((clip) => birdMixer.clipAction(clip).play());
+                  ctx.worldMixers.push(birdMixer);
+                }
+              }
+            },
+            undefined,
+            (error) => console.warn('[FOREST] orange bird model failed to load', error)
+          );
+        }
+
         ctx.worldColliderMeshes = colliders;
         ctx.realmGroup.add(model);
+        forestTiles.forEach((tile) => ctx.realmGroup.add(tile));
 
         // Locate a clear street-level plaza for the glass containment chamber.
         if (realm.id === 'lobby' && ctx.hydranoidChamber && realm.reservedCenterZone) {
