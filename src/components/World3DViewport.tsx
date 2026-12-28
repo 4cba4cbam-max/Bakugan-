@@ -1988,19 +1988,18 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
               const birdBounds = new THREE.Box3().setFromObject(birdGltf.scene);
               const birdHeight = Math.max(0.01, birdBounds.max.y - birdBounds.min.y);
               const birdScale = 1.35 / birdHeight;
-              // 16 original birds + 20 additional birds = 36 across the forest.
-              const columns = 6;
+              // Scatter 36 birds irregularly across the full forest area.
               for (let index = 0; index < 36; index++) {
                 const bird = birdGltf.scene.clone(true);
                 bird.scale.setScalar(birdScale);
-                const gx = index % columns;
-                const gz = Math.floor(index / columns);
-                const jitterX = Math.sin(index * 17.3) * tileWidth * 0.12;
-                const jitterZ = Math.cos(index * 11.7) * tileDepth * 0.12;
+                const seedA = (index * 0.61803398875) % 1;
+                const seedB = (index * 0.75487766625 + 0.31) % 1;
+                const spreadX = (seedA * 2 - 1) * tileWidth * 1.92;
+                const spreadZ = (seedB * 2 - 1) * tileDepth * 1.92;
                 bird.position.set(
-                  basePosition.x + (gx - 2.5) * tileWidth * 0.62 + jitterX,
-                  5.2 + (index % 4) * 1.05,
-                  basePosition.z + (gz - 2.5) * tileDepth * 0.62 + jitterZ
+                  basePosition.x + spreadX,
+                  4.5 + ((index * 7) % 9) * 0.72,
+                  basePosition.z + spreadZ
                 );
                 bird.rotation.y = (index * 2.399) % (Math.PI * 2);
                 bird.traverse((obj) => {
