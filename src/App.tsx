@@ -470,10 +470,16 @@ export default function App() {
 
         if (pingTimer) clearInterval(pingTimer);
         pingTimer = setInterval(() => {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'ping' }));
+          if (ws.readyState !== WebSocket.OPEN) return;
+          // Keep the application-level heartbeat comfortably inside mobile
+          // proxy idle windows, without growing an unbounded send queue.
+          if (ws.bufferedAmount > 64 * 1024) return;
+          try {
+            ws.send(JSON.stringify({ type: 'ping', sentAt: Date.now() }));
+          } catch (error) {
+            console.warn('[LOBBY_WS] heartbeat send failed', error);
           }
-        }, 20000);
+        }, 15000);
       };
 
       ws.onerror = () => {
