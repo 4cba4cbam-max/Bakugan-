@@ -50,13 +50,20 @@ void ABAKUGANPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerI
 void ABAKUGANPlayerCharacter::MoveForward(float Value)
 {
     if (Controller && FMath::Abs(Value) > KINDA_SMALL_NUMBER)
-        AddMovementInput(FRotationMatrix(Controller->GetControlRotation()).GetUnitAxis(EAxis::X), Value);
+    {
+        // Use yaw only so looking up/down never tilts ground movement.
+        const FRotator YawRotation(0.0f, Controller->GetControlRotation().Yaw, 0.0f);
+        AddMovementInput(FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X), Value);
+    }
 }
 
 void ABAKUGANPlayerCharacter::MoveRight(float Value)
 {
     if (Controller && FMath::Abs(Value) > KINDA_SMALL_NUMBER)
-        AddMovementInput(FRotationMatrix(Controller->GetControlRotation()).GetUnitAxis(EAxis::Y), Value);
+    {
+        const FRotator YawRotation(0.0f, Controller->GetControlRotation().Yaw, 0.0f);
+        AddMovementInput(FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y), Value);
+    }
 }
 
 void ABAKUGANPlayerCharacter::Turn(float Value) { AddControllerYawInput(Value); }
