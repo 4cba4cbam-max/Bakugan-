@@ -19,12 +19,16 @@ This is the separate UE5 project. The existing Three.js game remains untouched o
 ## World assets located
 The original Toronto GLB and surrounding forest GLB have been located in the repository's Git LFS history. See `ASSET-SOURCES.md` for exact source branch, paths, sizes, and import steps. The verified archive is available from GitHub Actions run [52406548161](https://github.com/4cba4cbam-max/Bakugan-/actions/runs/52406548161) as artifact `BAKUGAN-UE5-World-Assets`.
 
+## World asset import
+- The UE5 Android packaging workflow checks out the original `unity6-world-prototype` branch with Git LFS and stages both GLBs into `SourceAssets/World/`.
+- After opening the project in the Unreal Editor, run `ImportWorldAssets.py` using the editor Python environment. It imports the source GLBs into `/Game/World/Source/Toronto` and `/Game/World/Source/Forest` for inspection.
+- The script deliberately does not guess scale, pivots, collision, or forest placement. Inspect imported bounds first, then assemble the continuous World Partition level with Toronto at the center and forest around the outskirts.
+
 ## Next implementation stages
-1. Import the original GLBs into UE5 and inspect bounds, pivots, materials, coordinate orientation, and collision.
-2. Build one continuous World Partition world: Toronto at the center, forest around its outskirts, with seamless terrain/vegetation transitions and safe spawn points.
-3. Add the mobile landscape HUD: left movement stick, right touch-look, jump, interact, player list, and chat.
-4. Implement online sessions, player identity, nearby challenge flow, and the separate battle map.
-5. Optimize meshes, materials, lighting, LODs, foliage, and streaming for Android; then package and test on a real device.
+1. Inspect imported city/forest bounds, pivots, materials, coordinate orientation, and collision; assemble a continuous level with safe spawn points.
+2. Add the mobile landscape HUD: left movement stick, right touch-look, jump, interact, player list, and chat.
+3. Implement online sessions, player identity, nearby challenge flow, and the separate battle map.
+4. Optimize meshes, materials, lighting, LODs, foliage, and streaming for Android; then package and test on a real device.
 
 ## Build status and limitations
-This repository currently contains source scaffolding, not a completed playable game or APK. The GLB archive is verified, but the assets are not yet imported as Unreal `.uasset` content. Building requires a compatible Unreal Engine 5 installation and its configured Android SDK/NDK/JDK toolchain. A successful APK must be produced and tested before it can be called complete.
+This repository currently contains source scaffolding, not a completed playable game or APK. The GLB archive is verified, but the assets are not yet imported as Unreal `.uasset` content. Building requires a compatible Unreal Engine 5 installation and its configured Android SDK/NDK/JDK toolchain. `.github/workflows/ue5-android-package.yml` is prepared for a self-hosted Windows runner labelled `unreal-engine` and `android`, with `UE_ROOT` configured. Ordinary GitHub-hosted runners do not include Unreal Engine. A successful APK must be produced and tested before it can be called complete.
