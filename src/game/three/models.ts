@@ -835,18 +835,20 @@ function attachDan3DModelAsync(rig: CharacterModelRig): void {
           head.rotation.y += (-swing * 0.025 - head.rotation.y) * blend;
 
           // Legs: -x rotates thigh forward (+Z), +x bends knee backward (-Z)
-          const stride = running ? 0.86 : 0.62;
-          const targetThighL = swing * stride - liftL * 0.12;
-          const targetThighR = -swing * stride - liftR * 0.12;
-          const targetShinL = 0.06 + liftL * 0.48;
-          const targetShinR = 0.06 + liftR * 0.48;
+          // Clear heel lift and knee flex: animate hip, knee and ankle
+          // as separate joints for a readable planted-foot walking cycle.
+          const stride = running ? 0.72 : 0.52;
+          const targetThighL = swing * stride - liftL * 0.10;
+          const targetThighR = -swing * stride - liftR * 0.10;
+          const targetShinL = 0.04 + liftL * (running ? 0.72 : 0.58);
+          const targetShinR = 0.04 + liftR * (running ? 0.72 : 0.58);
 
           thighL.rotation.x += (targetThighL - thighL.rotation.x) * blend;
           thighR.rotation.x += (targetThighR - thighR.rotation.x) * blend;
           shinL.rotation.x += (targetShinL - shinL.rotation.x) * blend;
           shinR.rotation.x += (targetShinR - shinR.rotation.x) * blend;
-          footL.rotation.x += (-targetShinL * 0.35 - swing * 0.12 - footL.rotation.x) * blend;
-          footR.rotation.x += (-targetShinR * 0.35 + swing * 0.12 - footR.rotation.x) * blend;
+          footL.rotation.x += (-targetShinL * 0.48 - swing * 0.16 - footL.rotation.x) * blend;
+          footR.rotation.x += (-targetShinR * 0.48 + swing * 0.16 - footR.rotation.x) * blend;
 
           // Arms swing opposite to legs
           upperArmL.rotation.x += (0.2 - swing * 0.42 - upperArmL.rotation.x) * blend;
