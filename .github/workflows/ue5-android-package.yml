@@ -57,6 +57,16 @@ jobs:
           if ((Get-Item "$destination\downtown_toronto_yonge_and_dundas.glb").Length -lt 200000000) { throw "Toronto GLB is not the expected LFS object." }
           if ((Get-Item "$destination\pine_forest_at_sunset.glb").Length -lt 140000000) { throw "Forest GLB is not the expected LFS object." }
 
+      - name: Import Toronto and forest into Unreal content
+        shell: powershell
+        run: |
+          $project = (Resolve-Path "Unreal\BAKUGAN_UE5\BAKUGAN_UE5.uproject").Path
+          $script = (Resolve-Path "Unreal\BAKUGAN_UE5\ImportWorldAssets.py").Path
+          $editor = Join-Path $env:UE_ROOT "Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+          if (-not (Test-Path $editor)) { throw "UnrealEditor-Cmd.exe not found at $editor" }
+          & $editor $project "-ExecutePythonScript=$script" -unattended -nop4 -nosplash -NullRHI
+          if ($LASTEXITCODE -ne 0) { throw "World asset import failed with exit code $LASTEXITCODE" }
+
       - name: Package Android ASTC
         shell: powershell
         env:
