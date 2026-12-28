@@ -1047,6 +1047,17 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
         }
       }
       for (const propObj of ctx.animatedProps) {
+        if (propObj.userData.forestBird) {
+          const phase = now * 0.0012 + Number(propObj.userData.flightPhase || 0);
+          const radius = Number(propObj.userData.flightRadius || 1);
+          propObj.position.x = Number(propObj.userData.homeX) + Math.cos(phase) * radius;
+          propObj.position.z = Number(propObj.userData.homeZ) + Math.sin(phase) * radius;
+          propObj.position.y = Number(propObj.userData.homeY) + Math.sin(phase * 2.1) * 0.22;
+          propObj.rotation.y = -phase + Math.PI / 2;
+          const wings = propObj.userData.wings as THREE.Object3D[] | undefined;
+          if (wings) wings.forEach((wing, index) => { wing.rotation.z = Math.sin(now * 0.018 + index) * 0.42; });
+          continue;
+        }
         const blades = propObj.userData.blades as THREE.Object3D | undefined;
         const orb = propObj.userData.orb as THREE.Object3D | undefined;
         const orbitRing = propObj.userData.orbitRing as THREE.Object3D | undefined;
@@ -1939,8 +1950,8 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
           let firstTile = true;
           for (const gx of tileOffsets) {
             for (const gz of tileOffsets) {
-              const targetX = basePosition.x + gx * tileWidth;
-              const targetZ = basePosition.z + gz * tileDepth;
+              const targetX = basePosition.x + gx * tileWidth * 0.985;
+              const targetZ = basePosition.z + gz * tileDepth * 0.985;
               let tile: THREE.Object3D;
               if (firstTile) {
                 tile = model;
@@ -1987,7 +1998,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
               if (loadEpoch !== worldLoadEpochRef.current || !threeCtxRef.current) return;
               const birdBounds = new THREE.Box3().setFromObject(birdGltf.scene);
               const birdHeight = Math.max(0.01, birdBounds.max.y - birdBounds.min.y);
-              const birdScale = 1.35 / birdHeight;
+              const birdScale = 0.32 / birdHeight;
               // Scatter 36 birds irregularly across the full forest area.
               for (let index = 0; index < 36; index++) {
                 const bird = birdGltf.scene.clone(true);
@@ -1996,11 +2007,20 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
                 const seedB = (index * 0.75487766625 + 0.31) % 1;
                 const spreadX = (seedA * 2 - 1) * tileWidth * 1.92;
                 const spreadZ = (seedB * 2 - 1) * tileDepth * 1.92;
-                bird.position.set(
-                  basePosition.x + spreadX,
-                  4.5 + ((index * 7) % 9) * 0.72,
-                  basePosition.z + spreadZ
-                );
+                const homeX = basePosition.x + spreadX;
+                const homeZ = basePosition.z + spreadZ;
+                bird.position.set(homeX, 3.2 + ((index * 7) % 9) * 0.38, homeZ);
+                bird.userData.forestBird = true;
+                bird.userData.homeX = homeX;
+                bird.userData.homeY = bird.position.y;
+                bird.userData.homeZ = homeZ;
+                bird.userData.flightPhase = index * 2.399;
+                bird.userData.flightRadius = 1.1 + (index % 4) * 0.35;
+                bird.userData.wings = [];
+                bird.traverse((part) => {
+                  if (/wing|جناح/i.test(part.name)) bird.userData.wings.push(part);
+                });
+                ctx.animatedProps.push(bird);
                 bird.rotation.y = (index * 2.399) % (Math.PI * 2);
                 bird.traverse((obj) => {
                   const mesh = obj as THREE.Mesh;
