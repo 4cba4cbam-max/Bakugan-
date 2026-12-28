@@ -1000,10 +1000,14 @@ async function startServer() {
       return;
     }
     const seat = verified.seat;
-    const handleLobbyMessage = (raw: any) => {
-      try { arenaEngine.handleAction(verified.roomId, seat, JSON.parse(raw.toString())); }
-      catch { ws.send(JSON.stringify({ type: 'ACTION_ERROR', message: 'Malformed action payload.' })); }
-    });
+    const handleArenaMessage = (raw: any) => {
+      try {
+        arenaEngine.handleAction(verified.roomId, seat, JSON.parse(raw.toString()));
+      } catch {
+        ws.send(JSON.stringify({ type: 'ACTION_ERROR', message: 'Malformed action payload.' }));
+      }
+    };
+    ws.on('message', handleArenaMessage);
     ws.on('close', () => arenaEngine.detachSocket(verified.roomId, seat, ws));
   });
 
