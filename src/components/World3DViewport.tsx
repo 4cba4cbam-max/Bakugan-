@@ -736,13 +736,11 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
 
       // Smooth day/night lighting transition controlled by the in-game button.
       const night = nightModeRef.current;
-      const daySky = new THREE.Color(realm.skyColor);
-      const nightSky = new THREE.Color(0x081329);
-      const dayFog = new THREE.Color(realm.fogColor);
-      const nightFog = new THREE.Color(0x101b31);
-      ctx.scene.background = daySky.lerp(nightSky, night ? 1 : 0);
+      if (ctx.scene.background instanceof THREE.Color) {
+        ctx.scene.background.set(night ? 0x081329 : realm.skyColor);
+      }
       if (ctx.scene.fog instanceof THREE.FogExp2) {
-        ctx.scene.fog.color.copy(dayFog.lerp(nightFog, night ? 1 : 0));
+        ctx.scene.fog.color.set(night ? 0x101b31 : realm.fogColor);
       }
       ctx.keyLight.color.setHex(night ? 0x8ba8e8 : realm.keyLightColor);
       ctx.keyLight.intensity = night ? 0.28 : realm.keyLightIntensity;
