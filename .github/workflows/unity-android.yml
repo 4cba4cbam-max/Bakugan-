@@ -1,0 +1,88 @@
+name: Build BAKUGAN Unity Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - unity6-world-prototype
+    paths:
+      - "UnityBAKUGAN/**"
+      - ".github/workflows/unity-android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build Unity 6 Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout project and download Git LFS assets
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+          fetch-depth: 1
+
+      - name: Verify original world assets were downloaded
+        shell: bash
+        run: |
+          set -euo pipefail
+          CITY="UnityBAKUGAN/Assets/StreamingAssets/World/downtown_toronto_yonge_and_dundas.glb"
+          FOREST="UnityBAKUGAN/Assets/StreamingAssets/World/pine_forest_at_sunset.glb"
+          for file in "$CITY" "$FOREST"; do
+            if [ ! -s "$file" ]; then
+              echo "::error::Missing world asset: $file"
+              exit 1
+            fi
+            if head -n 1 "$file" | grep -q "version https://git-lfs.github.com/spec/v1"; then
+              echo "::error::Git LFS pointer was checked out instead of the real model: $file"
+              exit 1
+            fi
+          done
+          test "$(stat -c%s "$CITY")" -gt 100000000
+          test "$(stat -c%s "$FOREST")" -gt 100000000
+          echo "Both original GLB payloads are present."
+
+      - name: Check Unity Personal license secrets
+        shell: bash
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [ -z "$UNITY_LICENSE" ] || [ -z "$UNITY_EMAIL" ] || [ -z "$UNITY_PASSWORD" ]; then
+            echo "::error::Unity license secrets are missing. Add UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Free disk space for Unity Android build
+        uses: jlumbroso/free-disk-space@v1.3.1
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: UnityBAKUGAN/Library
+          key: unity-library-6000.0.87f1-android-${{ hashFiles('UnityBAKUGAN/Assets/**', 'UnityBAKUGAN/Packages/**', 'UnityBAKUGAN/ProjectSettings/**') }}
+          restore-keys: |
+            unity-library-6000.0.87f1-android-
+
+      - name: Build Android APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: UnityBAKUGAN
+          unityVersion: 6000.0.87f1
+          targetPlatform: Android
+          allowDirtyBuild: true
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BAKUGAN-Unity-Android-APK
+          path: build/Android/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
