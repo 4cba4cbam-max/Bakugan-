@@ -5,7 +5,7 @@
 #include "BAKUGANGameMode.generated.h"
 
 class ABAKUGANCompanion;
-class APlayerController;
+class AController;
 
 UCLASS()
 class BAKUGAN_UE5_API ABAKUGANGameMode : public AGameModeBase
@@ -15,7 +15,7 @@ class BAKUGAN_UE5_API ABAKUGANGameMode : public AGameModeBase
 public:
     ABAKUGANGameMode();
 
-    virtual void PostLogin(APlayerController* NewPlayer) override;
+    virtual void RestartPlayer(AController* NewPlayer) override;
 
 protected:
     // Assign a Blueprint child of ABAKUGANCompanion with the selected Bakugan mesh.
