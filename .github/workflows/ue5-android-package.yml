@@ -1,0 +1,68 @@
+name: Build BAKUGAN UE5 Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: Unreal build configuration
+        required: true
+        type: choice
+        options:
+          - Development
+          - Shipping
+        default: Development
+
+permissions:
+  contents: read
+
+jobs:
+  package-android:
+    # Requires a machine with Unreal Engine 5 installed and licensed,
+    # plus Android SDK/NDK/JDK configured by Unreal's Turnkey.
+    runs-on: [self-hosted, Windows, X64, unreal-engine, android]
+    timeout-minutes: 240
+    steps:
+      - name: Checkout UE5 project
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Validate Unreal and Android toolchains
+        shell: powershell
+        run: |
+          if (-not $env:UE_ROOT) { throw "Set UE_ROOT on this self-hosted runner to the Unreal Engine 5 installation directory." }
+          $uat = Join-Path $env:UE_ROOT "Engine\Build\BatchFiles\RunUAT.bat"
+          if (-not (Test-Path $uat)) { throw "RunUAT.bat not found at $uat" }
+          if (-not $env:ANDROID_HOME -and -not $env:ANDROID_SDK_ROOT) { Write-Warning "Android SDK environment variable is not set; Unreal Turnkey must still be configured." }
+          if (-not (Test-Path "Unreal\BAKUGAN_UE5\BAKUGAN_UE5.uproject")) { throw "UE5 project file is missing." }
+          Write-Host "UE_ROOT=$env:UE_ROOT"
+          & $uat -List
+          if ($LASTEXITCODE -ne 0) { throw "Unreal AutomationTool validation failed." }
+
+      - name: Restore original world source assets
+        shell: powershell
+        run: |
+          git lfs pull
+          Get-ChildItem -Path "Unreal\BAKUGAN_UE5\SourceAssets" -Recurse -File | Select-Object FullName,Length
+
+      - name: Package Android ASTC
+        shell: powershell
+        env:
+          BUILD_CONFIGURATION: ${{ inputs.configuration }}
+        run: |
+          $project = (Resolve-Path "Unreal\BAKUGAN_UE5\BAKUGAN_UE5.uproject").Path
+          $archive = Join-Path $env:GITHUB_WORKSPACE "UE5-Android-Archive"
+          $uat = Join-Path $env:UE_ROOT "Engine\Build\BatchFiles\RunUAT.bat"
+          & $uat BuildCookRun "-project=$project" -noP4 -platform=Android -cookflavor=ASTC "-clientconfig=$env:BUILD_CONFIGURATION" -build -cook -stage -pak -archive "-archivedirectory=$archive" -utf8output
+          if ($LASTEXITCODE -ne 0) { throw "Unreal Android package failed with exit code $LASTEXITCODE" }
+
+      - name: Upload APK and package logs
+        uses: actions/upload-artifact@v4
+        with:
+          name: BAKUGAN-UE5-Android-${{ inputs.configuration }}
+          path: |
+            UE5-Android-Archive/**/*.apk
+            UE5-Android-Archive/**/*.obb
+            UE5-Android-Archive/**/*.txt
+          if-no-files-found: error
+          retention-days: 14
