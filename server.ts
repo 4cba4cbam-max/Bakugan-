@@ -1051,7 +1051,7 @@ async function startServer() {
       aliveSockets.set(ws, true);
     });
 
-    ws.on('message', (raw) => {
+    const handleLobbyMessage = (raw: any) => {
       aliveSockets.set(ws, true);
       try {
         const data = JSON.parse(raw.toString()) as {
