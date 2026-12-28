@@ -19,6 +19,8 @@ namespace Bakugan.UnityEditor
         {
             if (!AssetDatabase.IsValidFolder(SceneFolder))
                 AssetDatabase.CreateFolder("Assets", "Scenes");
+            Directory.CreateDirectory(WorldFolder);
+            AssetDatabase.Refresh();
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
