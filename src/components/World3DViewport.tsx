@@ -230,6 +230,9 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
   const joystickRef = useRef({ pointerId: -1, x: 0, y: 0 });
   const [stick, setStick] = useState({ x: 0, y: 0 });
   const [guideAngleDeg, setGuideAngleDeg] = useState<number | null>(null);
+  const [nightMode, setNightMode] = useState(false);
+  const nightModeRef = useRef(false);
+  nightModeRef.current = nightMode;
 
   // Latest props synced into refs for 60fps loop without re-creating renderer
   const callbacksRef = useRef({
@@ -343,6 +346,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     isSoftwareGl: boolean;
     keyLight: THREE.DirectionalLight;
     hemiLight: THREE.HemisphereLight;
+    sunMesh: THREE.Mesh;
     cameraYaw: number;
     cameraPitch: number;
     lastManualOrbitAt: number;
@@ -416,6 +420,14 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
     scene.add(keyLight);
     scene.add(keyLight.target);
 
+    // Visible sun that follows the player across the sky.
+    const sunMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(3.2, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffe9a3, fog: false })
+    );
+    sunMesh.position.set(0, 42, -75);
+    scene.add(sunMesh);
+
     const realmGroup = new THREE.Group();
     scene.add(realmGroup);
 
@@ -469,6 +481,7 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       isSoftwareGl,
       keyLight,
       hemiLight,
+      sunMesh,
       cameraYaw: 0,
       cameraPitch: 0,
       lastManualOrbitAt: 0,
@@ -720,6 +733,24 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
       const realm = REALMS[worldIdRef.current];
       const ps = playerStateRef.current;
       const charDef = CHARACTER_MAP[normalizeCharacterId(charIdRef.current)];
+
+      // Smooth day/night lighting transition controlled by the in-game button.
+      const night = nightModeRef.current;
+      const daySky = new THREE.Color(realm.skyColor);
+      const nightSky = new THREE.Color(0x081329);
+      const dayFog = new THREE.Color(realm.fogColor);
+      const nightFog = new THREE.Color(0x101b31);
+      ctx.scene.background = daySky.lerp(nightSky, night ? 1 : 0);
+      if (ctx.scene.fog instanceof THREE.FogExp2) {
+        ctx.scene.fog.color.copy(dayFog.lerp(nightFog, night ? 1 : 0));
+      }
+      ctx.keyLight.color.setHex(night ? 0x8ba8e8 : realm.keyLightColor);
+      ctx.keyLight.intensity = night ? 0.28 : realm.keyLightIntensity;
+      ctx.hemiLight.color.setHex(night ? 0x263b70 : realm.hemiSkyColor);
+      ctx.hemiLight.groundColor.setHex(night ? 0x101525 : realm.hemiGroundColor);
+      ctx.hemiLight.intensity = night ? 0.42 : realm.hemiIntensity;
+      ctx.sunMesh.visible = !night;
+      ctx.sunMesh.position.set(ps.x - 34, 43, ps.z - 66);
 
       // Standard browser Gamepad API: left stick moves, right stick orbits.
       const pad = Array.from(navigator.getGamepads?.() ?? []).find(p => p && p.connected);
@@ -2224,6 +2255,19 @@ export const World3DViewport: React.FC<World3DViewportProps> = ({
             );
           })}
         </div>
+      )}
+
+      {/* Interactive day/night cycle toggle */}
+      {!modelLoading && (
+        <button
+          type="button"
+          dir="rtl"
+          onClick={() => setNightMode((value) => !value)}
+          className="absolute top-4 right-4 z-30 rounded-full border border-white/30 bg-slate-950/65 px-3 py-2 text-xs font-bold text-white shadow-lg backdrop-blur"
+          aria-label={nightMode ? 'تفعيل النهار' : 'تفعيل الليل'}
+        >
+          {nightMode ? '☀️ نهار' : '🌙 ليل'}
+        </button>
       )}
 
       {/* Fixed movement stick; independent of camera touch gestures. */}
